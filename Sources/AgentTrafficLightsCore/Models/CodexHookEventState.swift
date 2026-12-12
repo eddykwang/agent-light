@@ -14,6 +14,8 @@ public struct CodexHookEventState: Codable, Equatable {
     public let turnId: String?
     public let completedTurnId: String?
     public let endedAt: Date?
+    public let interruptedTurnId: String?
+    public let pendingAsyncInput: Bool?
 
     public init(
         version: Int = 1,
@@ -26,7 +28,9 @@ public struct CodexHookEventState: Codable, Equatable {
         completedAt: Date? = nil,
         turnId: String? = nil,
         completedTurnId: String? = nil,
-        endedAt: Date? = nil
+        endedAt: Date? = nil,
+        interruptedTurnId: String? = nil,
+        pendingAsyncInput: Bool? = nil
     ) {
         self.version = version
         self.sessionId = sessionId
@@ -39,5 +43,7 @@ public struct CodexHookEventState: Codable, Equatable {
         self.turnId = turnId
         self.completedTurnId = completedTurnId
         self.endedAt = endedAt
+        self.interruptedTurnId = interruptedTurnId
+        self.pendingAsyncInput = pendingAsyncInput
     }
 }

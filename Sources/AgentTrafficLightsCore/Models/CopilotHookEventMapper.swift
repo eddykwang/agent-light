@@ -1,6 +1,8 @@
 import Foundation
 
 public enum CopilotHookEventMapper {
+    // shortcut: agentStop can be superseded by a continuation; use a short grace until there is a final-turn event.
+    public static let stopConfirmationDelay: TimeInterval = 3
     /// Maps a native camelCase Copilot CLI hook payload into compact local state.
     ///
     /// Copilot's native payload does not consistently carry its event name, so the hook
@@ -26,8 +28,17 @@ public enum CopilotHookEventMapper {
         if let previousDate = matchingPrevious?.updatedAt, eventDate < previousDate {
             return nil
         }
+        if matchingPrevious?.endedAt != nil, eventName != "sessionStart" { return nil }
+        if matchingPrevious?.status == .failed, !["sessionEnd", "sessionStart", "userPromptSubmitted"].contains(eventName) {
+            return nil
+        }
 
         var completedAt = matchingPrevious?.completedAt
+        var pendingStopAt: Date?
+        if let stop = matchingPrevious?.pendingStopAt,
+           eventName == "userPromptSubmitted" || eventDate.timeIntervalSince(stop) >= Self.stopConfirmationDelay {
+            completedAt = stop
+        }
         var endedAt: Date?
         let statusAndDetail: (AgentStatus, String)?
 
@@ -57,7 +68,7 @@ public enum CopilotHookEventMapper {
             }
 
         case "agentStop":
-            completedAt = eventDate
+            pendingStopAt = eventDate
             statusAndDetail = (.idle, "Last Copilot CLI turn completed")
 
         case "errorOccurred":
@@ -70,7 +81,7 @@ public enum CopilotHookEventMapper {
             endedAt = eventDate
             switch string(input["reason"]) {
             case "complete":
-                completedAt = completedAt ?? eventDate
+                completedAt = matchingPrevious?.pendingStopAt ?? (matchingPrevious?.status == .working ? eventDate : completedAt ?? eventDate)
                 statusAndDetail = (.idle, "Last Copilot CLI turn completed")
             case "error":
                 statusAndDetail = (.failed, "Copilot CLI session ended with an error")
@@ -79,6 +90,7 @@ public enum CopilotHookEventMapper {
             case "abort":
                 statusAndDetail = (.idle, "Copilot CLI session was aborted")
             case "user_exit":
+                completedAt = matchingPrevious?.pendingStopAt ?? completedAt
                 statusAndDetail = (.idle, "Copilot CLI session ended")
             default:
                 statusAndDetail = (.idle, "Copilot CLI session ended")
@@ -96,19 +108,21 @@ public enum CopilotHookEventMapper {
             workspacePath: workspacePath,
             updatedAt: eventDate,
             completedAt: completedAt,
-            endedAt: endedAt
+            endedAt: endedAt,
+            pendingStopAt: pendingStopAt
         )
     }
 
     private static func timestamp(from value: Any?) -> Date? {
         if let number = value as? NSNumber {
-            return Date(timeIntervalSince1970: number.doubleValue / 1_000)
+            return number.doubleValue.isFinite ? Date(timeIntervalSince1970: number.doubleValue / 1_000) : nil
         }
         if let text = value as? String {
-            if let milliseconds = Double(text) {
+            if let milliseconds = Double(text), milliseconds.isFinite {
                 return Date(timeIntervalSince1970: milliseconds / 1_000)
             }
-            return ISO8601DateFormatter().date(from: text)
+            return (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
+                ?? (try? Date.ISO8601FormatStyle().parse(text))
         }
         return nil
     }

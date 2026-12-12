@@ -8,7 +8,9 @@ struct CodexHooksView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Codex hooks (optional)").font(.headline)
-            Text("Without hooks, Agent Light reads local rollouts. Hooks add permission and turn lifecycle signals using status metadata only. Use Codex 0.169 or later; upgrade older CLI versions sharing this Codex home before installing hooks.")
+            Text("Local rollouts and trusted hooks report work, completion, and final turn errors. Use Codex 0.169 or later for hooks; upgrade older CLI versions sharing this Codex home before installing them.")
+                .font(.callout).foregroundStyle(.secondary)
+            Text("Yellow means Codex posted a question card or confirmed it is waiting for your approval or input. Background reviews stay green. Some clients do not expose live approval state.")
                 .font(.callout).foregroundStyle(.secondary)
             Text(statusText).font(.callout)
             HStack {

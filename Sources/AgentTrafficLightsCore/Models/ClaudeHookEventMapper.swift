@@ -8,6 +8,7 @@ public enum ClaudeHookEventMapper {
     public static func state(
         from input: [String: Any],
         notificationType: String? = nil,
+        previous: ClaudeHookEventState? = nil,
         now: Date = Date()
     ) -> ClaudeHookEventState? {
         guard let sessionId = input["session_id"] as? String, !sessionId.isEmpty,
@@ -23,29 +24,50 @@ public enum ClaudeHookEventMapper {
             return nil
         }
 
-        guard let (status, detail) = statusAndDetail(
+        let previous = previous?.sessionId == sessionId ? previous : nil
+        if previous?.endedAt != nil, !["SessionStart", "UserPromptSubmit"].contains(eventName) { return nil }
+        if eventName == "PermissionDenied", previous?.status != .needsInput { return nil }
+        if eventName == "SessionStart", input["source"] as? String == "compact" { return nil }
+        if eventName == "PostToolBatch", previous?.detail == "Claude Code turn was interrupted" { return nil }
+        let notification = (input["notification_type"] as? String) ?? notificationType
+        if notification == "idle_prompt", previous?.status == .failed || previous?.status == .needsInput { return nil }
+        guard var (status, detail) = statusAndDetail(
             eventName: eventName,
-            notificationType: (input["notification_type"] as? String) ?? notificationType,
+            notificationType: notification,
             input: input
         ) else {
             return nil
         }
+        if eventName == "SessionEnd", previous?.status == .failed {
+            status = .failed
+            detail = previous?.detail ?? detail
+        }
+
+        var completedAt = previous?.completedAt
+        var pendingStopAt: Date?
+        if let stop = previous?.pendingStopAt,
+           eventName == "UserPromptSubmit" || (eventName == "SessionEnd" && status != .failed)
+            || now.timeIntervalSince(stop) >= Self.stopConfirmationDelay {
+            completedAt = stop
+        }
+        if eventName == "Stop" { pendingStopAt = now }
+        if eventName == "Notification", notification == "idle_prompt" { pendingStopAt = previous?.pendingStopAt }
 
         return ClaudeHookEventState(
             sessionId: sessionId,
             status: status,
             detail: detail,
             workspacePath: cwd,
-            transcriptPath: input["transcript_path"] as? String,
+            transcriptPath: input["transcript_path"] as? String ?? previous?.transcriptPath,
             updatedAt: now,
-            completedAt: isTurnCompletion(eventName: eventName) ? now : nil
+            completedAt: completedAt,
+            endedAt: eventName == "SessionEnd" ? now : nil,
+            pendingStopAt: pendingStopAt
         )
     }
 
-    /// `Stop` marks the end of a turn — the one discrete, non-flapping "task finished" signal.
-    private static func isTurnCompletion(eventName: String) -> Bool {
-        eventName == "Stop"
-    }
+    // shortcut: a later Stop hook can ask Claude to continue; wait briefly until a final-outcome event is available.
+    public static let stopConfirmationDelay: TimeInterval = 3
 
     private static func statusAndDetail(
         eventName: String,
@@ -55,19 +77,26 @@ public enum ClaudeHookEventMapper {
         switch eventName {
         case "SessionStart":
             return (.idle, "Claude Code session started")
+        case "PreToolUse" where ["AskUserQuestion", "ExitPlanMode"].contains(input["tool_name"] as? String ?? ""):
+            return (.needsInput, "Claude Code needs input")
+        case "PostToolUseFailure" where input["is_interrupt"] as? Bool == true:
+            return (.idle, "Claude Code turn was interrupted")
         case "UserPromptSubmit", "UserPromptExpansion", "PreToolUse", "PostToolUse",
-             "PostToolUseFailure", "PostToolBatch", "ElicitationResult",
+             "PostToolUseFailure", "PostToolBatch", "ElicitationResult", "PermissionDenied",
              "TaskCreated", "SubagentStart":
             return (.working, "Claude Code is working")
-        case "PermissionRequest", "Elicitation":
-            return (.needsInput, "Claude Code needs permission")
+        case "PermissionRequest":
+            // Another hook can resolve this before Claude ever shows a prompt.
+            return nil
+        case "Elicitation":
+            return (.needsInput, "Claude Code needs input")
         case "Notification":
             return notificationStatusAndDetail(notificationType: notificationType)
-        case "Stop", "SessionEnd":
+        case "Stop":
             return (.idle, "Last Claude Code turn completed")
-        case "PermissionDenied", "SubagentStop", "TaskCompleted", "TeammateIdle":
-            // The user already responded (denial) or these are local sub-events — leave the
-            // session's prior state untouched rather than lighting the attention lamp.
+        case "SessionEnd":
+            return (.idle, "Claude Code session ended")
+        case "SubagentStop", "TaskCompleted", "TeammateIdle":
             return nil
         case "StopFailure":
             return (.failed, "Claude Code stop failed")
@@ -84,8 +113,10 @@ public enum ClaudeHookEventMapper {
         switch notificationType {
         case "permission_prompt":
             return (.needsInput, "Claude Code needs permission")
-        case "elicitation_dialog":
+        case "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input", "quota_auto_resume_stale":
             return (.needsInput, "Claude Code needs input")
+        case "quota_auto_resume_fired", "elicitation_complete":
+            return (.working, "Claude Code is working")
         case "idle_prompt":
             return (.idle, "Claude Code is waiting for your next prompt")
         default:

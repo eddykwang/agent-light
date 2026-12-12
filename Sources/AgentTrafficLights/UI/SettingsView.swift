@@ -7,7 +7,9 @@ struct SettingsView: View {
     private static let githubURL = URL(string: "https://github.com/eddykwang/agent-light")!
 
     @ObservedObject var settings: AppSettings
+    @ObservedObject var miniSignal: MiniSignalController
     @State private var selectedTab: SettingsTab
+    @State private var selectedLEDTest: MiniSignalLEDTest = .statusColors
     @State private var selectedAgent: AgentIntegration = .claudeCode
     @State private var launchAtLoginError: String?
     @State private var notificationAuthorizationStatus: UNAuthorizationStatus?
@@ -17,10 +19,12 @@ struct SettingsView: View {
     @State private var claudeHookMessage: String?
     @State private var copilotHookStatus: CopilotHookInstallStatus = .notInstalled
     @State private var copilotHookMessage: String?
+    @State private var lastCopilotEvent: Date?
     @FocusState private var isPathFieldFocused: Bool
 
-    init(settings: AppSettings, selectedTab: SettingsTab = .general) {
+    init(settings: AppSettings, miniSignal: MiniSignalController, selectedTab: SettingsTab = .general) {
         self.settings = settings
+        self.miniSignal = miniSignal
         _selectedTab = State(initialValue: selectedTab)
     }
 
@@ -42,6 +46,13 @@ struct SettingsView: View {
             refreshNotificationAuthorizationStatus()
             refreshClaudeHookStatus()
             refreshCopilotHookStatus()
+        }
+        .task(id: selectedTab) {
+            guard selectedTab == .agents else { return }
+            while !Task.isCancelled {
+                lastCopilotEvent = CopilotHookInstaller.lastReceivedEvent()
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 
@@ -114,6 +125,8 @@ struct SettingsView: View {
             generalPane
         case .agents:
             agentsPane
+        case .miniSignal:
+            miniSignalPane
         case .notifications:
             notificationsPane
         case .advanced:
@@ -174,6 +187,160 @@ struct SettingsView: View {
                         .padding(.vertical, 12)
                 }
             }
+        }
+    }
+
+    private var miniSignalPane: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SettingsGroup(title: "Status") {
+                SettingsRow(title: "Current light", subtitle: miniSignal.lightReason, systemImage: "trafficlight") {
+                    if let session = miniSignal.statusSession {
+                        let openAction = OpenCodexAction()
+                        if openAction.threadURLToOpen(for: session) != nil {
+                            Button("Open Thread") { openAction.openThread(session) }
+                        } else if openAction.folderURL(for: session) != nil {
+                            Button("Open Project") { openAction.openFolder(session) }
+                        }
+                    }
+                }
+
+                SettingsDivider()
+
+                SettingsRow(title: "Project focus", subtitle: "Choose which projects Mini Signal follows.", systemImage: "folder") {
+                    Picker("Project focus", selection: $settings.miniSignalModes.projectPath) {
+                        Text("All Projects").tag(nil as String?)
+                        ForEach(miniSignal.projects) { project in
+                            let duplicateName = miniSignal.projects.filter { $0.name == project.name }.count > 1
+                            Text(duplicateName ? project.id : project.name).tag(Optional(project.id))
+                        }
+                        if let path = settings.miniSignalModes.projectPath, !miniSignal.projects.contains(where: { $0.id == path }) {
+                            Text("\(URL(fileURLWithPath: path).lastPathComponent) (inactive)").tag(Optional(path))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 178)
+                }
+
+                SettingsDivider()
+
+                SettingsToggleRow(title: "Completion flash", subtitle: "Briefly flash green when a turn finishes and the light is idle.",
+                                  systemImage: "checkmark.seal", isOn: $settings.miniSignalModes.flashOnCompletion)
+            }
+
+            SettingsGroup(title: "Night mode") {
+                SettingsToggleRow(title: "Scheduled dimming", subtitle: "Use 15% of your usual brightness during these hours.",
+                                  systemImage: "moon", isOn: $settings.miniSignalModes.nightEnabled)
+
+                if settings.miniSignalModes.nightEnabled {
+                    SettingsDivider()
+
+                    SettingsRow(title: "Quiet hours", subtitle: "Mac local time. Matching times apply all day.", systemImage: "clock") {
+                        HStack(spacing: 8) {
+                            DatePicker("Start of quiet hours", selection: nightTimeBinding(\.nightStartMinute), displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                            Text("to").foregroundStyle(.secondary)
+                            DatePicker("End of quiet hours", selection: nightTimeBinding(\.nightEndMinute), displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                        }
+                    }
+
+                    SettingsDivider()
+
+                    SettingsToggleRow(title: "Only show attention", subtitle: "During quiet hours, show failures and input requests.",
+                                      systemImage: "exclamationmark.circle", isOn: $settings.miniSignalModes.nightAttentionOnly)
+                }
+            }
+
+            miniSignalDeviceGroup
+        }
+    }
+
+    private var miniSignalDeviceGroup: some View {
+        SettingsGroup(title: "Device") {
+            SettingsRow(title: "LED brightness", subtitle: miniSignalSubtitle, systemImage: "lightbulb") {
+                let brightness = Binding(
+                    get: { Double(settings.miniSignalBrightness) },
+                    set: { settings.miniSignalBrightness = UInt8($0.rounded()) }
+                )
+                let percentage = (brightness.wrappedValue / 255).formatted(.percent.precision(.fractionLength(0)))
+
+                HStack(spacing: 8) {
+                    Slider(value: brightness, in: 0...255, step: 1) {
+                        Text("Mini Signal brightness")
+                    }
+                        .labelsHidden()
+                        .frame(width: 126)
+                        .accessibilityValue(percentage)
+                        .disabled(miniSignal.brightnessAvailability != .available || miniSignal.isUpdating
+                                  || miniSignal.activeLEDTest == .dayNightBrightness)
+                    Text(percentage)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 42, alignment: .trailing)
+                        .accessibilityHidden(true)
+                }
+            }
+
+            SettingsDivider()
+
+            miniSignalTestRow
+
+            SettingsDivider()
+
+            SettingsRow(title: "Firmware", subtitle: miniSignal.firmwareStatus, systemImage: "arrow.down.circle") {
+                if miniSignal.isUpdating {
+                    ProgressView().controlSize(.small)
+                } else if miniSignal.canUpdateFirmware {
+                    Button("Update Mini Signal") { miniSignal.updateFirmware() }
+                }
+            }
+        }
+    }
+
+    private var miniSignalTestRow: some View {
+        let test = miniSignal.activeLEDTest ?? selectedLEDTest
+        let unavailable = miniSignal.ledTestUnavailableReason(test)
+        let selection = Binding(get: { test }, set: { selectedLEDTest = $0 })
+
+        return SettingsRow(title: "LED test", subtitle: miniSignal.ledTestMessage ?? unavailable ?? test.summary,
+                           systemImage: "checkmark.circle", subtitleLineLimit: nil) {
+            HStack(spacing: 8) {
+                Picker("LED test pattern", selection: selection) {
+                    ForEach(MiniSignalLEDTest.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                .disabled(miniSignal.activeLEDTest != nil || miniSignal.isUpdating)
+
+                if miniSignal.activeLEDTest != nil {
+                    Button("Stop Test") { miniSignal.stopPreview() }
+                } else {
+                    Button("Run Test") { miniSignal.startLEDTest(test) }
+                        .disabled(unavailable != nil)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(2)
+        }
+    }
+
+    private func nightTimeBinding(_ key: WritableKeyPath<MiniSignalModes, Int>) -> Binding<Date> {
+        Binding {
+            let minute = settings.miniSignalModes[keyPath: key]
+            return Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? .now
+        } set: { date in
+            let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+            settings.miniSignalModes[keyPath: key] = (time.hour ?? 0) * 60 + (time.minute ?? 0)
+        }
+    }
+
+    private var miniSignalSubtitle: String {
+        switch miniSignal.brightnessAvailability {
+        case .disconnected: "Connect Mini Signal with USB-C."
+        case .firmwareUpdateRequired: "Update Mini Signal firmware to adjust brightness."
+        case .available: "Adjusts the board’s LED while an agent status is lit."
         }
     }
 
@@ -284,7 +451,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsInfoBox(
                 title: "Copilot CLI uses local lifecycle hooks",
-                message: "Agent Light stores compact status metadata only. It does not store prompts, tool inputs, tool output, or model responses."
+                message: "Hooks report work, completion, permission or input requests, and unrecoverable errors or session timeouts. Agent Light stores only status metadata."
             )
 
             SettingsGroup(title: "Copilot CLI hooks") {
@@ -446,8 +613,8 @@ struct SettingsView: View {
                     SettingsDivider()
 
                     SettingsInfoBox(
-                        title: "Hook completion events",
-                        message: "Claude Code and Copilot CLI use explicit main-turn completion events, so subtask or tool endings do not create false completion alerts."
+                        title: "When notifications fire",
+                        message: "Completion alerts use turn completion events. Each agent can notify you when it needs input or fails, even when another agent already controls the light."
                     )
                 }
                 .disabled(!settings.notificationsEnabled)
@@ -460,8 +627,13 @@ struct SettingsView: View {
                     subtitle: notificationPermissionSubtitle,
                     systemImage: notificationPermissionIcon
                 ) {
-                    Button {
-                        sendTestNotification()
+                    Menu {
+                        Button("Task Completed") {
+                            sendTestNotification(title: "Task completed", sound: .completion)
+                        }
+                        Button("Needs Input") {
+                            sendTestNotification(title: "Agent needs input", sound: .needsInput)
+                        }
                     } label: {
                         Label("Send Test", systemImage: "paperplane")
                     }
@@ -586,7 +758,7 @@ struct SettingsView: View {
     private var copilotHookStatusTitle: String {
         switch copilotHookStatus {
         case .notInstalled: return "Hooks not installed"
-        case .installed: return "Hooks installed"
+        case .installed: return "Hooks configured"
         case .needsReinstall: return "Hooks need reinstalling"
         case .conflict: return "Hook file conflict"
         }
@@ -597,11 +769,14 @@ struct SettingsView: View {
         case .notInstalled:
             return "Install the user hook to monitor local Copilot CLI sessions."
         case .installed:
-            return "New Copilot CLI sessions will report status to Agent Light."
+            if let lastCopilotEvent {
+                return "Last cached event: \(lastCopilotEvent.formatted(date: .abbreviated, time: .standard))."
+            }
+            return "No recent events received. Start a new CLI session; managed policy can disable user hooks."
         case .needsReinstall:
             return "The app path or required event entries changed. Reinstall the hook."
         case .conflict:
-            return "Agent Light will not overwrite an unrelated agent-light.json file."
+            return "Agent Light will not overwrite or remove a mixed or unrelated agent-light.json file."
         }
     }
 
@@ -733,7 +908,7 @@ struct SettingsView: View {
         }
     }
 
-    private func sendTestNotification() {
+    private func sendTestNotification(title: String, sound: SessionAlertSound) {
         let center = UNUserNotificationCenter.current()
 
         center.requestAuthorization(options: [.alert, .sound]) { granted, error in
@@ -753,26 +928,17 @@ struct SettingsView: View {
                 return
             }
 
-            let content = UNMutableNotificationContent()
-            content.title = "Agent Light test notification"
-            content.body = "Notifications are working on this Mac."
-            content.sound = .default
-
-            let request = UNNotificationRequest(
-                identifier: "agent-light-test-\(UUID().uuidString)",
-                content: content,
-                trigger: nil
-            )
-
-            center.add(request) { error in
-                Task { @MainActor in
-                    if let error {
-                        notificationTestMessage = "macOS could not send the test notification: \(error.localizedDescription)"
-                    } else {
-                        notificationTestMessage = "Test notification sent. If no banner appears, check Focus mode and System Settings > Notifications."
-                    }
-                    refreshNotificationAuthorizationStatus()
+            Task { @MainActor in
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = "Agent Light test notification"
+                do {
+                    try await sound.send(content, identifier: "agent-light-test-\(UUID().uuidString)")
+                    notificationTestMessage = "Test notification sent. If you don’t hear it, check Play sound for notification in System Settings > Notifications > Agent Light."
+                } catch {
+                    notificationTestMessage = "macOS could not send the test notification: \(error.localizedDescription)"
                 }
+                refreshNotificationAuthorizationStatus()
             }
         }
     }
@@ -787,7 +953,7 @@ struct SettingsView: View {
         case let (.some(version), .none):
             return version
         default:
-            return "0.1.5"
+            return "Development build"
         }
     }
 
@@ -831,6 +997,7 @@ struct SettingsView: View {
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case agents
+    case miniSignal
     case notifications
     case advanced
     case about
@@ -843,6 +1010,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
             return "General"
         case .agents:
             return "Agents"
+        case .miniSignal:
+            return "Mini Signal"
         case .notifications:
             return "Notification"
         case .advanced:
@@ -858,6 +1027,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
             return "slider.horizontal.3"
         case .agents:
             return "person.2"
+        case .miniSignal:
+            return "lightbulb"
         case .notifications:
             return "bell"
         case .advanced:
@@ -939,17 +1110,20 @@ private struct SettingsRow<Trailing: View>: View {
     let title: String
     let subtitle: String
     let systemImage: String
+    let subtitleLineLimit: Int?
     @ViewBuilder let trailing: Trailing
 
     init(
         title: String,
         subtitle: String,
         systemImage: String,
+        subtitleLineLimit: Int? = 2,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.subtitle = subtitle
         self.systemImage = systemImage
+        self.subtitleLineLimit = subtitleLineLimit
         self.trailing = trailing()
     }
 
@@ -965,7 +1139,7 @@ private struct SettingsRow<Trailing: View>: View {
                 Text(subtitle)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(subtitleLineLimit)
             }
             .layoutPriority(1)
 
@@ -1041,23 +1215,23 @@ private struct ClaudeModeComparisonTable: View {
         ),
         .init(
             status: "Yellow: needs input",
-            defaultValue: "Best effort; may miss permission prompts",
+            defaultValue: "Permission and input alerts require hooks",
             hooksValue: "More precise for permission and input"
         ),
         .init(
             status: "Red: failed",
-            defaultValue: "Avoids many false alarms",
+            defaultValue: "Explicit failures require hooks",
             hooksValue: "Can show explicit stop failures"
         ),
         .init(
-            status: "Done: idle",
+            status: "Idle",
             defaultValue: "Inferred after transcript settles",
             hooksValue: "Reported when Claude finishes"
         ),
         .init(
             status: "Completion alerts",
-            defaultValue: "Works, but timing can lag",
-            hooksValue: "More timely"
+            defaultValue: "Unavailable without hooks",
+            hooksValue: "Sent on confirmed turn completion"
         ),
         .init(
             status: "Privacy",

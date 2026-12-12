@@ -617,14 +617,14 @@ private struct PremiumTrafficLamp: View {
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [color.opacity(0.40), color.opacity(0.18), .clear],
+                            colors: [color.opacity(0.62), color.opacity(0.28), .clear],
                             center: .center,
                             startRadius: 4,
-                            endRadius: 20
+                            endRadius: 22
                         )
                     )
-                    .frame(width: 38, height: 38)
-                    .blur(radius: 2.8)
+                    .frame(width: 40, height: 40)
+                    .blur(radius: 3.2)
             }
 
             if let lampImage = DesktopLightAssetLoader.image(.lampNeutral) {
@@ -635,6 +635,18 @@ private struct PremiumTrafficLamp: View {
         }
         .frame(width: 32, height: 32)
         .animation(lampAnimation, value: isActive)
+        .phaseAnimator([false, true, false, true, false], trigger: aggregateStatus) { content, pulse in
+            let isPulsing = isActive && pulse && !reduceMotion
+            content
+                .scaleEffect(isPulsing ? 1.06 : 1)
+                .brightness(isPulsing ? 0.10 : 0)
+                .shadow(
+                    color: isPulsing ? color.opacity(0.55) : .clear,
+                    radius: isPulsing ? 6 : 0
+                )
+        } animation: { pulse in
+            pulse ? .easeOut(duration: 0.18) : .easeInOut(duration: 0.22)
+        }
     }
 
     private func assetLamp(_ image: NSImage) -> some View {
@@ -648,8 +660,8 @@ private struct PremiumTrafficLamp: View {
                 .fill(
                     RadialGradient(
                         colors: isActive
-                            ? [color.opacity(0.98), color, color.opacity(0.88)]
-                            : [color.opacity(0.78), color.opacity(0.68), color.opacity(0.56)],
+                            ? [Color.white.opacity(0.18), color, color.opacity(0.94)]
+                            : [color.opacity(0.66), color.opacity(0.56), color.opacity(0.46)],
                         center: UnitPoint(x: 0.38, y: 0.32),
                         startRadius: 1,
                         endRadius: 13
@@ -663,9 +675,9 @@ private struct PremiumTrafficLamp: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                .white.opacity(0.20),
-                                color.opacity(0.42),
-                                color.opacity(0.18),
+                                .white.opacity(0.28),
+                                color.opacity(0.60),
+                                color.opacity(0.28),
                                 .clear
                             ],
                             center: UnitPoint(x: 0.40, y: 0.34),
@@ -677,7 +689,7 @@ private struct PremiumTrafficLamp: View {
                     .blendMode(.screen)
             } else {
                 Circle()
-                    .fill(Color.black.opacity(0.44))
+                    .fill(Color.black.opacity(0.54))
                     .frame(width: 25, height: 25)
                     .blendMode(.multiply)
             }

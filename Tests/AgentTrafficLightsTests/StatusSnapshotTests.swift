@@ -53,6 +53,16 @@ final class StatusSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.visibleSessions(limit: 5).map(\.id), ["7", "6", "5", "4", "3"])
     }
 
+    func testOlderFailureRemainsVisibleAndDegradedEmptyIsUnknown() {
+        let sessions = (0..<8).map { index in
+            AgentSession(id: "\(index)", provider: "codex", projectName: "Project", status: index == 0 ? .failed : .working,
+                         detail: nil, workspacePath: nil, threadURL: nil, updatedAt: Date(timeIntervalSince1970: Double(index)))
+        }
+        XCTAssertEqual(StatusSnapshot(version: 1, updatedAt: nil, sessions: sessions).visibleSessions(limit: 5).map(\.id),
+                       ["0", "7", "6", "5", "4"])
+        XCTAssertEqual(StatusSnapshot(version: 1, updatedAt: nil, sessions: [], unavailableProviders: ["Codex"]).aggregateStatus, .unknown)
+    }
+
     func testUnknownStatusStringDecodesAsUnknown() throws {
         let json = """
         {

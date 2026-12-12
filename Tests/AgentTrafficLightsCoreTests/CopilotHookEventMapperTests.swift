@@ -35,15 +35,18 @@ final class CopilotHookEventMapperTests: XCTestCase {
         XCTAssertNil(map("notification", extra: ["notification_type": "agent_idle"]))
     }
 
-    func testAgentStopSetsCompletionAndLaterWorkingEventPreservesIt() {
+    func testAgentStopIsProvisionalAndQuickContinuationDiscardsIt() {
         let working = map("userPromptSubmitted", timestamp: 1_000)
         let stopped = map("agentStop", timestamp: 2_000, previous: working)
         let resumed = map("postToolUse", timestamp: 3_000, previous: stopped)
 
         XCTAssertEqual(stopped?.status, .idle)
-        XCTAssertEqual(stopped?.completedAt, Date(timeIntervalSince1970: 2))
+        XCTAssertNil(stopped?.completedAt)
+        XCTAssertEqual(stopped?.pendingStopAt, Date(timeIntervalSince1970: 2))
         XCTAssertEqual(resumed?.status, .working)
-        XCTAssertEqual(resumed?.completedAt, stopped?.completedAt)
+        XCTAssertNil(resumed?.completedAt)
+        XCTAssertNil(resumed?.pendingStopAt)
+        XCTAssertEqual(map("userPromptSubmitted", timestamp: 3_000, previous: stopped)?.completedAt, stopped?.pendingStopAt)
     }
 
     func testLateAsynchronousEventDoesNotOverwriteNewerState() {

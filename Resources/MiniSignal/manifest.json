@@ -1,0 +1,5 @@
+{
+  "version": "0.3.2",
+  "board": "rp2040-zero-gp16-grb",
+  "sha256": "9f3e1ea58ac2adfd32071dd1e2519533c5b9e27485032bc0da864ef9c3a06e62"
+}

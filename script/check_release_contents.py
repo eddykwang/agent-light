@@ -1,4 +1,6 @@
-"""Reject private signing material before upload and after final extraction."""
+"""Check release resources before upload and after final extraction."""
+from hashlib import sha256
+import json
 from pathlib import Path
 import sys
 
@@ -15,3 +17,12 @@ for path in root.rglob('*'):
         b'-----BEGIN OPENSSH PRIVATE KEY-----',
     )):
         sys.exit(f"Private key found in app: {path.relative_to(root)}")
+
+firmware = root / 'Contents' / 'Resources' / 'MiniSignal'
+try:
+    manifest = json.loads((firmware / 'manifest.json').read_text())
+    image = (firmware / 'mini-signal.uf2').read_bytes()
+    if sha256(image).hexdigest() != manifest['sha256']:
+        sys.exit('Bundled Mini Signal firmware checksum mismatch')
+except (OSError, KeyError, TypeError, ValueError):
+    sys.exit('Missing or invalid bundled Mini Signal firmware')

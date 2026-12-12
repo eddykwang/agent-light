@@ -1,27 +1,79 @@
 import AgentTrafficLightsCore
+import AudioToolbox
 import Foundation
+import OSLog
 @preconcurrency import UserNotifications
+
+private let notificationLog = Logger(subsystem: "com.agenttrafficlights.AgentTrafficLights", category: "notifications")
+
+enum SessionAlertSound {
+    case completion
+    case needsInput
+    case system
+
+    var resourceName: String? {
+        switch self {
+        case .completion:
+            return "AgentLightCompletion.wav"
+        case .needsInput:
+            return "AgentLightNeedsInput.wav"
+        case .system:
+            return nil
+        }
+    }
+
+    var notificationSound: UNNotificationSound? {
+        // macOS can fall back to its default chime for a named bundle sound.
+        resourceName == nil ? .default : nil
+    }
+
+    @MainActor
+    func send(_ content: UNMutableNotificationContent, identifier: String) async throws {
+        let center = UNUserNotificationCenter.current()
+        content.sound = notificationSound
+        try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+
+        guard let resourceName,
+              let url = Bundle.main.resourceURL?.appendingPathComponent(resourceName) else { return }
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized, settings.soundSetting == .enabled else { return }
+
+        var soundID: SystemSoundID = 0
+        let result = AudioServicesCreateSystemSoundID(url as CFURL, &soundID)
+        guard result == noErr else {
+            notificationLog.error("Could not load \(resourceName, privacy: .public): \(result)")
+            return
+        }
+        let playbackID = soundID
+        AudioServicesPlayAlertSoundWithCompletion(playbackID) {
+            AudioServicesDisposeSystemSoundID(playbackID)
+        }
+    }
+}
 
 @MainActor
 final class SessionAlertNotifier {
-    private var lastAttentionFingerprint: String?
+    private var lastAttentionBySession: [String: AgentStatus] = [:]
     private var lastSessionsByID: [String: AgentSession] = [:]
+    private var seenCompletions: [String: Date] = [:]
+    private var firstObservation: Date?
+    private let now: () -> Date
     private let foregroundPresenter = NotificationForegroundPresenter()
-    private let post: (String, String) -> Void
+    private let post: (String, String, SessionAlertSound) -> Void
 
-    init(post: ((String, String) -> Void)? = nil) {
-        self.post = post ?? { title, body in
+    init(now: @escaping () -> Date = Date.init, post: ((String, String, SessionAlertSound) -> Void)? = nil) {
+        self.now = now
+        self.post = post ?? { title, body, sound in
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            content.sound = .default
-
-            let request = UNNotificationRequest(
-                identifier: "agent-traffic-lights-\(UUID().uuidString)",
-                content: content,
-                trigger: nil
-            )
-            UNUserNotificationCenter.current().add(request)
+            Task { @MainActor in
+                do {
+                    try await sound.send(content, identifier: "agent-traffic-lights-\(UUID().uuidString)")
+                } catch {
+                    notificationLog.error("Could not send session notification: \(error.localizedDescription)")
+                }
+            }
         }
 
         if post == nil {
@@ -33,104 +85,91 @@ final class SessionAlertNotifier {
     func update(
         aggregate status: AgentStatus,
         sessions: [AgentSession],
+        hasUnavailableProviders: Bool = false,
         notifyOnAttention: Bool,
         notifyOnSessionCompletion: Bool,
         notifyOnAllCompletion: Bool
     ) {
-        let didFinish = shouldPostAllCompletion(aggregateStatus: status, sessions: sessions)
+        let observedAt = now()
+        var finished: [AgentSession] = []
+        for session in sessions {
+            let key = session.identity
+            if shouldPostCompletion(for: session, previous: lastSessionsByID[key], at: observedAt) {
+                finished.append(session)
+            }
+            if let marker = session.completionMarker {
+                seenCompletions[key] = max(seenCompletions[key] ?? .distantPast, marker)
+            }
+        }
+        let currentSessions = sessionsByID(sessions)
+        seenCompletions = seenCompletions.filter {
+            observedAt.timeIntervalSince($0.value) < 3600 || currentSessions[$0.key] != nil
+        }
 
         if notifyOnSessionCompletion {
-            postFinishedSessions(sessions, aggregateStatus: status)
+            for session in finished {
+                post(completionTitle(for: session), completionBody(for: session), .completion)
+            }
         }
 
-        if notifyOnAllCompletion && didFinish {
-            post("All agents are idle", allIdleBody(currentSessions: sessions))
+        if notifyOnAllCompletion, status == .idle, !hasUnavailableProviders,
+           sessions.allSatisfy({ $0.status == .idle }), !finished.isEmpty {
+            post("All agents are idle", allIdleBody(currentSessions: sessions), .completion)
         }
 
-        updateAttentionStatus(status, sessions: sessions, notifyOnAttention: notifyOnAttention)
-        lastSessionsByID = sessionsByID(sessions)
+        updateAttentionStatus(sessions: sessions, notifyOnAttention: notifyOnAttention)
+        lastSessionsByID = currentSessions
+        if firstObservation == nil { firstObservation = observedAt }
     }
 
-    private func postFinishedSessions(_ sessions: [AgentSession], aggregateStatus: AgentStatus) {
-        let currentSessionsByID = sessionsByID(sessions)
-
-        for session in sessions {
-            guard shouldPostCompletion(for: session, previous: lastSessionsByID[session.id]) else {
-                continue
-            }
-            post(completionTitle(for: session), completionBody(for: session))
-        }
-
-        guard aggregateStatus != .unknown else {
-            return
-        }
-
-        for previousSession in lastSessionsByID.values {
-            guard !usesCompletionMarker(for: previousSession),
-                  previousSession.status == .working,
-                  currentSessionsByID[previousSession.id] == nil else {
-                continue
-            }
-            post(completionTitle(for: previousSession), disappearedCompletionBody(for: previousSession))
-        }
-    }
-
-    private func shouldPostCompletion(for session: AgentSession, previous: AgentSession?) -> Bool {
-        guard let previous else {
-            return false
-        }
+    private func shouldPostCompletion(for session: AgentSession, previous: AgentSession?, at observedAt: Date) -> Bool {
+        guard session.status != .failed else { return false }
 
         if usesCompletionMarker(for: session) {
             // Edge-trigger on the provider's discrete completion marker: fire exactly once when a
             // strictly newer `completedAt` appears. This is immune to working/idle flapping and
             // fires the moment the turn ends instead of waiting for a later idle observation.
-            guard let completedAt = session.completedAt else { return false }
-            guard let previousCompletedAt = previous.completedAt else { return true }
-            return completedAt > previousCompletedAt
+            guard let completedAt = session.completionMarker else { return false }
+            if let seen = seenCompletions[session.identity], completedAt <= seen { return false }
+            if previous != nil { return true }
+            guard let firstObservation else { return false }
+            // Same-second startup markers are ambiguous on the legacy wire format.
+            return completedAt > max(firstObservation, observedAt.addingTimeInterval(-15))
+                && completedAt <= observedAt
         }
 
-        return previous.status == .working && session.status == .idle
-    }
-
-    private func shouldPostAllCompletion(aggregateStatus status: AgentStatus, sessions: [AgentSession]) -> Bool {
-        guard status == .idle else {
-            return false
-        }
-
-        let currentSessionsByID = sessionsByID(sessions)
-        for session in sessions where shouldPostCompletion(for: session, previous: lastSessionsByID[session.id]) {
-            return true
-        }
-
-        return lastSessionsByID.values.contains { previousSession in
-            !usesCompletionMarker(for: previousSession)
-                && previousSession.status == .working
-                && currentSessionsByID[previousSession.id] == nil
-        }
+        return previous?.status == .working && session.status == .idle
     }
 
     private func sessionsByID(_ sessions: [AgentSession]) -> [String: AgentSession] {
         var result: [String: AgentSession] = [:]
         for session in sessions {
-            result[session.id] = session
+            result[session.identity] = session
         }
         return result
     }
 
-    private func updateAttentionStatus(_ status: AgentStatus, sessions: [AgentSession], notifyOnAttention: Bool) {
-        guard notifyOnAttention, status.requiresAttention else {
-            lastAttentionFingerprint = nil
+    private func updateAttentionStatus(sessions: [AgentSession], notifyOnAttention: Bool) {
+        guard notifyOnAttention else {
+            lastAttentionBySession.removeAll()
             return
         }
 
-        let session = sessions.first { $0.status == .failed }
-            ?? sessions.first { $0.status == .needsInput }
-        let fingerprint = "\(session?.id ?? "aggregate"):\(status.rawValue)"
-
-        if lastAttentionFingerprint != fingerprint {
-            post(attentionTitle(status: status, session: session), attentionBody(status: status, session: session))
+        var currentAttention: [String: AgentStatus] = [:]
+        for session in sessions where session.status.requiresAttention {
+            let status = session.status
+            let key = session.identity
+            guard currentAttention[key] == nil else { continue }
+            currentAttention[key] = status
+            if lastAttentionBySession[key] != status {
+                post(
+                    attentionTitle(for: session),
+                    attentionBody(for: session),
+                    status == .needsInput ? .needsInput : .system
+                )
+            }
         }
-        lastAttentionFingerprint = fingerprint
+        lastAttentionBySession = currentAttention
     }
 
     private func completionTitle(for session: AgentSession) -> String {
@@ -139,27 +178,14 @@ final class SessionAlertNotifier {
 
     private func completionBody(for session: AgentSession) -> String {
         compactBody(parts: [
-            cleanedDetail(session.detail, fallback: "Session is idle."),
-            workspaceSummary(for: session)
-        ])
-    }
-
-    private func disappearedCompletionBody(for session: AgentSession) -> String {
-        compactBody(parts: [
-            "Session is no longer active.",
+            session.status == .idle && session.detail?.localizedCaseInsensitiveContains("completed") == true
+                ? session.detail : "A turn completed.",
             workspaceSummary(for: session)
         ])
     }
 
     private func allIdleBody(currentSessions sessions: [AgentSession]) -> String {
-        let workingCount = lastSessionsByID.values.filter { $0.status == .working }.count
         let idleCount = sessions.filter { $0.status == .idle }.count
-
-        if workingCount > 0 {
-            return workingCount == 1
-                ? "The last working agent finished."
-                : "\(workingCount) working agents finished."
-        }
 
         if idleCount > 0 {
             return idleCount == 1
@@ -170,25 +196,15 @@ final class SessionAlertNotifier {
         return "No visible agents are working."
     }
 
-    private func attentionTitle(status: AgentStatus, session: AgentSession?) -> String {
-        guard let session else {
-            return status == .failed ? "An agent failed" : "An agent needs attention"
-        }
-
+    private func attentionTitle(for session: AgentSession) -> String {
         let provider = providerName(for: session.provider)
-        return status == .failed
+        return session.status == .failed
             ? "\(provider) failed: \(session.projectName)"
             : "\(provider) needs input: \(session.projectName)"
     }
 
-    private func attentionBody(status: AgentStatus, session: AgentSession?) -> String {
-        guard let session else {
-            return status == .failed
-                ? "A visible agent reported a failure."
-                : "A visible agent is waiting for permission or input."
-        }
-
-        let fallback = status == .failed ? "The agent reported a failure." : "The agent is waiting for permission or input."
+    private func attentionBody(for session: AgentSession) -> String {
+        let fallback = session.status == .failed ? "The agent reported a failure." : "The agent is waiting for permission or input."
         return compactBody(parts: [
             cleanedDetail(session.detail, fallback: fallback),
             workspaceSummary(for: session)
@@ -209,8 +225,7 @@ final class SessionAlertNotifier {
     }
 
     private func usesCompletionMarker(for session: AgentSession) -> Bool {
-        session.usesCompletionMarker == true || session.provider == "claude-code" || session.provider == "copilot-cli" ||
-            (session.provider == "codex" && session.completedAt != nil)
+        session.usesCompletionMarker == true || ["codex", "claude-code", "copilot-cli"].contains(session.provider)
     }
 
     private func cleanedDetail(_ detail: String?, fallback: String) -> String {

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
 MOCK = r'''#!/usr/bin/env python3
@@ -52,6 +53,8 @@ class ReleaseTests(unittest.TestCase):
         for name in ('ProviderIcons', 'DesktopLightAssets'):
             (resources / name).mkdir()
             (resources / name / 'asset').write_text('asset')
+        shutil.copytree(REPO / 'Resources' / 'MiniSignal', resources / 'MiniSignal')
+        shutil.copytree(REPO / 'Resources' / 'NotificationSounds', resources / 'NotificationSounds')
         binaries = self.root / 'binaries'
         binaries.mkdir()
         for name in ('AgentTrafficLights', 'AgentStatusCollector', 'AgentClaudeHook', 'AgentCopilotHook', 'AgentCodexHook'):
@@ -142,3 +145,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(archives), 2)
         self.assertLess(archives[0], staple)
         self.assertGreater(archives[1], staple)
+        with zipfile.ZipFile(self.output) as archive:
+            for name in ('AgentLightCompletion.wav', 'AgentLightNeedsInput.wav'):
+                self.assertEqual(archive.read('Agent Light.app/Contents/Resources/' + name),
+                                 (REPO / 'Resources' / 'NotificationSounds' / name).read_bytes())
+            resources = 'Agent Light.app/Contents/Resources/MiniSignal/'
+            for name in ('manifest.json', 'mini-signal.uf2'):
+                self.assertEqual(archive.read(resources + name), (REPO / 'Resources' / 'MiniSignal' / name).read_bytes())
+
+    def test_corrupted_mini_signal_firmware_cannot_ship(self):
+        (self.root / 'Resources' / 'MiniSignal' / 'mini-signal.uf2').write_bytes(b'damaged')
+        result = self.run_package()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('firmware checksum mismatch', result.stderr)
+        self.assertFalse(self.output.exists())

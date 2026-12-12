@@ -22,6 +22,36 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(settings.desktopLightVisible)
         XCTAssertNil(settings.desktopLightPosition)
         XCTAssertEqual(settings.desktopLightScale, 1.0)
+        XCTAssertEqual(settings.miniSignalBrightness, 32)
+    }
+
+    func testPersistsMiniSignalBrightnessIncludingZero() {
+        let defaults = UserDefaults(suiteName: "AppSettingsTests.miniSignalBrightness")!
+        defaults.removePersistentDomain(forName: "AppSettingsTests.miniSignalBrightness")
+        let settings = AppSettings(defaults: defaults)
+
+        settings.miniSignalBrightness = 192
+        XCTAssertEqual(AppSettings(defaults: defaults).miniSignalBrightness, 192)
+        settings.miniSignalBrightness = 0
+        XCTAssertEqual(AppSettings(defaults: defaults).miniSignalBrightness, 0)
+
+        defaults.set(999, forKey: "miniSignalBrightness")
+        XCTAssertEqual(AppSettings(defaults: defaults).miniSignalBrightness, 255)
+    }
+
+    func testPersistsMiniSignalModes() {
+        let suite = "AppSettingsTests.miniSignalModes"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.miniSignalModes, MiniSignalModes())
+
+        settings.miniSignalModes.flashOnCompletion = false
+        settings.miniSignalModes.projectPath = "/test/project"
+        settings.miniSignalModes.nightEnabled = true
+        settings.miniSignalModes.nightStartMinute = 1230
+        settings.miniSignalModes.nightAttentionOnly = true
+        XCTAssertEqual(AppSettings(defaults: defaults).miniSignalModes, settings.miniSignalModes)
     }
 
     func testPersistsOrientationPathAlertsAndLaunchPreference() {

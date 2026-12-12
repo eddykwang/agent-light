@@ -108,17 +108,30 @@ final class ClaudeHookEventMapperTests: XCTestCase {
         XCTAssertEqual(state?.status, .needsInput)
     }
 
-    func testPermissionRequestMapsToNeedsInput() {
+    func testOrdinaryPermissionRequestDoesNotChangeStateBeforePrompt() {
         let state = ClaudeHookEventMapper.state(
             from: [
                 "session_id": "abc",
                 "cwd": "/tmp/demo",
-                "hook_event_name": "PermissionRequest"
+                "hook_event_name": "PermissionRequest",
+                "tool_name": "Bash"
             ],
             now: Date(timeIntervalSince1970: 100)
         )
 
-        XCTAssertEqual(state?.status, .needsInput)
+        XCTAssertNil(state)
+    }
+
+    func testQuestionsAndPlanConfirmationAreImmediate() {
+        for tool in ["AskUserQuestion", "ExitPlanMode"] {
+            let state = ClaudeHookEventMapper.state(from: [
+                "session_id": "abc",
+                "cwd": "/tmp/demo",
+                "hook_event_name": "PreToolUse",
+                "tool_name": tool
+            ])
+            XCTAssertEqual(state?.status, .needsInput, tool)
+        }
     }
 
     func testPermissionDeniedDoesNotChangeState() {
@@ -161,8 +174,28 @@ final class ClaudeHookEventMapperTests: XCTestCase {
 
         XCTAssertEqual(state?.status, .idle)
         XCTAssertEqual(state?.detail, "Last Claude Code turn completed")
-        XCTAssertEqual(state?.completedAt, Date(timeIntervalSince1970: 100),
-                       "Stop is the discrete turn-completion marker")
+        XCTAssertNil(state?.completedAt)
+        XCTAssertEqual(state?.pendingStopAt, Date(timeIntervalSince1970: 100))
+    }
+
+    func testCompactionContinuationInterruptionAndFastExit() throws {
+        let start = Date(timeIntervalSince1970: 100)
+        func map(_ event: String, _ previous: ClaudeHookEventState?, extra: [String: Any] = [:], offset: Double = 0) -> ClaudeHookEventState? {
+            ClaudeHookEventMapper.state(from: ["session_id": "s", "cwd": "/tmp", "hook_event_name": event]
+                .merging(extra) { _, new in new }, previous: previous, now: start.addingTimeInterval(offset))
+        }
+        let stop = try XCTUnwrap(map("Stop", nil))
+        XCTAssertNil(map("SessionStart", stop, extra: ["source": "compact"]))
+        XCTAssertNil(map("PreToolUse", stop, offset: 1)?.pendingStopAt)
+        XCTAssertNil(map("PreToolUse", stop, offset: 1)?.completedAt)
+        XCTAssertEqual(map("UserPromptSubmit", stop, offset: 1)?.completedAt, start)
+        XCTAssertEqual(map("SessionEnd", stop, offset: 1)?.completedAt, start)
+        XCTAssertNotNil(map("SessionEnd", stop, offset: 1)?.endedAt)
+        XCTAssertEqual(map("SessionEnd", map("StopFailure", nil))?.status, .failed)
+        XCTAssertEqual(map("PostToolUseFailure", nil, extra: ["is_interrupt": true])?.status, .idle)
+        for type in ["agent_needs_input", "quota_auto_resume_stale", "elicitation_url_dialog"] {
+            XCTAssertEqual(map("Notification", nil, extra: ["notification_type": type])?.status, .needsInput)
+        }
     }
 
     func testNonStopEventsDoNotSetCompletedAt() {

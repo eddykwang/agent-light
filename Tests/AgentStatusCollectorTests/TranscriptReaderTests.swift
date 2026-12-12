@@ -2,6 +2,18 @@ import XCTest
 @testable import AgentStatusCollector
 
 final class TranscriptReaderTests: XCTestCase {
+    func testLargeHeaderAndMatchesWithinTheTailLimit() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let header = "{\"type\":\"session_meta\",\"detail\":\"\(String(repeating: "a", count: 70_000))\"}\n"
+        let row = "{\"type\":\"event\",\"detail\":\"\(String(repeating: "b", count: 4800))\"}\n"
+        try (header + String(repeating: row, count: 300) + "{\"type\":\"target\"}\n").write(to: file, atomically: true, encoding: .utf8)
+        let reader = TranscriptReader()
+        XCTAssertEqual(try reader.firstObject(path: file.path)?["type"] as? String, "session_meta")
+        XCTAssertEqual(try reader.lastObjects(path: file.path, limit: 100, extendingBackwardUntil: {
+            $0["type"] as? String == "target"
+        }).count, 100)
+    }
     func testReadsLastObjectsAndSkipsBadLines() throws {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

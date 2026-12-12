@@ -30,10 +30,13 @@ guard flock(lockDescriptor, LOCK_EX) == 0 else { exit(0) }
 defer { flock(lockDescriptor, LOCK_UN) }
 
 let decoder = JSONDecoder()
-decoder.dateDecodingStrategy = .iso8601
+decoder.dateDecodingStrategy = .millisecondsSince1970
 let previous: CopilotHookEventState?
 if let previousData = try? Data(contentsOf: fileURL) {
-    previous = try? decoder.decode(CopilotHookEventState.self, from: previousData)
+    let legacy = JSONDecoder()
+    legacy.dateDecodingStrategy = .iso8601
+    previous = (try? decoder.decode(CopilotHookEventState.self, from: previousData))
+        ?? (try? legacy.decode(CopilotHookEventState.self, from: previousData))
 } else {
     previous = nil
 }
@@ -48,7 +51,7 @@ guard let state = CopilotHookEventMapper.state(
 
 do {
     let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
+    encoder.dateEncodingStrategy = .millisecondsSince1970
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try encoder.encode(state).write(to: fileURL, options: .atomic)
 } catch {

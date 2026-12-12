@@ -2,6 +2,7 @@ import Foundation
 import AgentTrafficLightsCore
 
 public struct ClaudeCodeTranscriptSource: SessionSource {
+    public var providerName: String { "Claude Code (transcripts)" }
     private let projectsRoot: String
     private let reader = TranscriptReader()
     private let cache = SourceCache()
@@ -13,11 +14,13 @@ public struct ClaudeCodeTranscriptSource: SessionSource {
 
     public func currentSessions() throws -> [RawSession] {
         let fm = FileManager.default
-        guard let projectDirs = try? fm.contentsOfDirectory(atPath: projectsRoot) else { return [] }
+        let projectDirs = try missingDirectoryIsEmpty { try fm.contentsOfDirectory(atPath: projectsRoot) }
         var sessions: [RawSession] = []
         for proj in projectDirs {
             let dir = "\(projectsRoot)/\(proj)"
-            guard let files = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: dir, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+            let files = try missingDirectoryIsEmpty { try fm.contentsOfDirectory(atPath: dir) }
             for file in files where file.hasSuffix(".jsonl") {
                 let path = "\(dir)/\(file)"
                 let fileURL = URL(fileURLWithPath: path)
@@ -31,7 +34,7 @@ public struct ClaudeCodeTranscriptSource: SessionSource {
                     continue
                 }
 
-                let objects = (try? reader.lastObjects(path: path, limit: 50)) ?? []
+                let objects = try reader.lastObjects(path: path, limit: 50)
                 guard !objects.isEmpty else { continue }
                 let (status, detail) = StatusClassifier.classifyClaudeCode(objects: objects)
                 // Extract session metadata from entries (skip queue-operation which lacks cwd)

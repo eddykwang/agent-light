@@ -82,13 +82,13 @@ final class StatusParserTests: XCTestCase {
         XCTAssertEqual(snapshot.sessions[1].projectName, "B")
     }
 
-    func testDeduplicatesClaudeCodeSessionsByWorkspace() throws {
+    func testKeepsBothClaudeSessionsInSameWorkspaceIncludingOlderFailure() throws {
         let json = """
         {
           "version": 1,
           "updatedAt": "2026-06-06T10:43:00Z",
           "sessions": [
-            { "id": "claude-code:old", "provider": "claude-code", "projectName": "Home", "workspacePath": "/tmp/agent-light-demo", "status": "idle", "updatedAt": "2026-06-06T10:40:00Z" },
+            { "id": "claude-code:old", "provider": "claude-code", "projectName": "Home", "workspacePath": "/tmp/agent-light-demo", "status": "failed", "updatedAt": "2026-06-06T10:40:00Z" },
             { "id": "claude-code:new", "provider": "claude-code", "projectName": "Home", "workspacePath": "/tmp/agent-light-demo", "status": "working", "updatedAt": "2026-06-06T10:43:00Z" },
             { "id": "codex-thread", "provider": "codex", "projectName": "Home", "workspacePath": "/tmp/agent-light-demo", "status": "idle", "updatedAt": "2026-06-06T10:41:00Z" }
           ]
@@ -101,8 +101,8 @@ final class StatusParserTests: XCTestCase {
             return XCTFail("Expected success")
         }
 
-        XCTAssertEqual(snapshot.sessions.map(\.id), ["claude-code:new", "codex-thread"])
-        XCTAssertEqual(snapshot.aggregateStatus, .working)
+        XCTAssertEqual(snapshot.sessions.map(\.id), ["claude-code:old", "claude-code:new", "codex-thread"])
+        XCTAssertEqual(snapshot.aggregateStatus, .failed)
     }
 
     func testInvalidJSONReturnsFailureMessage() {

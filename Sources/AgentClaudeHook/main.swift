@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import AgentTrafficLightsCore
 
@@ -14,22 +15,26 @@ let rootURL = URL(fileURLWithPath: root, isDirectory: true)
 // Retain the matcher argument for older Claude versions without notification_type.
 let notificationType = CommandLine.arguments.dropFirst().first
 
-guard let state = ClaudeHookEventMapper.state(from: json, notificationType: notificationType) else {
-    exit(0)
-}
-
-let fileURL = rootURL.appendingPathComponent("\(safeFileName(state.sessionId)).json")
-
-// On session end, remove the signal file rather than leaving a stale marker behind.
-if (json["hook_event_name"] as? String) == "SessionEnd" {
-    try? FileManager.default.removeItem(at: fileURL)
-    exit(0)
-}
-
+guard let id = json["session_id"] as? String, !id.isEmpty else { exit(0) }
+let fileURL = rootURL.appendingPathComponent("\(safeFileName(id)).json")
 do {
     try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+    let descriptor = open(rootURL.appendingPathComponent(".lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+    guard descriptor >= 0 else { exit(0) }
+    defer { close(descriptor) }
+    guard flock(descriptor, LOCK_EX) == 0 else { exit(0) }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .millisecondsSince1970
+    let legacy = JSONDecoder()
+    legacy.dateDecodingStrategy = .iso8601
+    let previous = (try? Data(contentsOf: fileURL)).flatMap {
+        (try? decoder.decode(ClaudeHookEventState.self, from: $0)) ?? (try? legacy.decode(ClaudeHookEventState.self, from: $0))
+    }
+    guard let state = ClaudeHookEventMapper.state(from: json, notificationType: notificationType, previous: previous) else {
+        exit(0)
+    }
     let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
+    encoder.dateEncodingStrategy = .millisecondsSince1970
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     let data = try encoder.encode(state)
     try data.write(to: fileURL, options: .atomic)

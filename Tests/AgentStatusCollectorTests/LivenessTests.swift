@@ -32,6 +32,44 @@ final class LivenessTests: XCTestCase {
         XCTAssertEqual(filter.aliveSessions(from: [session]).count, 0)
     }
 
+    func testBatchesOnlyStaleCodexRolloutsOncePerPass() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let recent = makeSession(id: "recent", provider: "codex", workspacePath: "/p",
+            fileURL: URL(fileURLWithPath: "/p/recent.jsonl"), status: .working, updatedAt: now)
+        let old = ["open", "closed"].map {
+            makeSession(id: $0, provider: "codex", workspacePath: "/p",
+                fileURL: URL(fileURLWithPath: "/p/\($0).jsonl"), status: .working,
+                updatedAt: now.addingTimeInterval(-301))
+        }
+        var queries = 0
+        let filter = LsofLivenessFilter(now: { now }, openCodexRollouts: {
+            queries += 1
+            return queries == 1 ? ["/p/open.jsonl"] : []
+        })
+
+        XCTAssertEqual(filter.aliveSessions(from: [recent]).map(\.id), ["recent"])
+        XCTAssertEqual(queries, 0)
+        XCTAssertEqual(filter.aliveSessions(from: old + [recent]).map(\.id), ["open", "recent"])
+        XCTAssertEqual(queries, 1)
+        XCTAssertEqual(filter.aliveSessions(from: old).map(\.id), [])
+        XCTAssertEqual(queries, 2)
+    }
+
+    func testClaudeWorkspacesShareOneProcessQueryWithoutSharingSlots() {
+        let stale = Date(timeIntervalSince1970: 0)
+        let sessions = [("/p", AgentStatus.working), ("/q", .needsInput), ("/r", .working)].map { path, status in
+            makeSession(id: path, provider: "claude-code", workspacePath: path,
+                        fileURL: URL(fileURLWithPath: path + "/old.jsonl"), status: status, updatedAt: stale)
+        }
+        var queries = 0
+        let filter = LsofLivenessFilter(now: { Date(timeIntervalSince1970: 1_000) }, claudeProcessCounts: {
+            queries += 1
+            return ["/p": 1, "/q": 1]
+        })
+        XCTAssertEqual(filter.aliveSessions(from: sessions).map(\.id), ["/p", "/q"])
+        XCTAssertEqual(queries, 1)
+    }
+
     func testCCSessionAliveIfRecentMtime() {
         // CC sessions use mtime (not lsof) — recent file = alive
         let now = Date(timeIntervalSince1970: 1_000)
@@ -253,6 +291,6 @@ private struct StubChecker: ProcessChecker {
     let openPaths: Set<String>
     var processCounts: [String: Int] = [:]
 
-    func isFileOpen(path: String) -> Bool { openPaths.contains(path) }
-    func claudeCodeProcessCount(workspacePath: String) -> Int { processCounts[workspacePath] ?? 0 }
+    func openCodexRolloutPaths() -> Set<String> { openPaths }
+    func claudeCodeProcessCounts() -> [String: Int] { processCounts }
 }

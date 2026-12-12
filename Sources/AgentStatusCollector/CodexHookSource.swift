@@ -2,6 +2,7 @@ import Foundation
 import AgentTrafficLightsCore
 
 public struct CodexHookSource: SessionSource {
+    public var providerName: String { "Codex (hooks)" }
     private let eventsRoot: String
     private let now: () -> Date
     /// Signal files older than this are treated as orphaned (e.g. a crashed session that
@@ -14,6 +15,7 @@ public struct CodexHookSource: SessionSource {
         pruneAfter: TimeInterval = 60 * 60 * 24
     ) {
         self.eventsRoot = eventsRoot
+            ?? ProcessInfo.processInfo.environment["AGENT_LIGHT_CODEX_HOOKS_DIR"]
             ?? "\(FileManager.default.homeDirectoryForCurrentUser.path)/.agent-traffic-lights/codex-hooks"
         self.now = now
         self.pruneAfter = pruneAfter
@@ -21,7 +23,7 @@ public struct CodexHookSource: SessionSource {
 
     public func currentSessions() throws -> [RawSession] {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(atPath: eventsRoot) else { return [] }
+        let files = try missingDirectoryIsEmpty { try fm.contentsOfDirectory(atPath: eventsRoot) }
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
@@ -46,6 +48,8 @@ public struct CodexHookSource: SessionSource {
                     return nil
                 }
 
+                // Hooks run before Codex knows whether the client will actually show a prompt.
+                let unconfirmedWait = state.status == .needsInput
                 return RawSession(
                     id: state.sessionId,
                     provider: "codex",
@@ -53,11 +57,12 @@ public struct CodexHookSource: SessionSource {
                     workspacePath: state.workspacePath,
                     threadURL: URL(string: "codex://threads/\(state.sessionId)"),
                     fileURL: fileURL,
-                    status: state.status,
-                    detail: state.detail,
+                    status: unconfirmedWait ? .working : state.status,
+                    detail: unconfirmedWait ? "Codex is working" : state.detail,
                     updatedAt: state.updatedAt,
                     isEventSignal: true,
-                    completedAt: state.completedAt
+                    // Codex runs Stop before persisting the turn outcome, including on failure.
+                    codexTurnID: state.turnId
                 )
             }
     }

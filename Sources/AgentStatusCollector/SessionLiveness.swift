@@ -1,39 +1,35 @@
 import Foundation
 
-/// Checks whether a file is currently held open by a live process.
 public protocol ProcessChecker {
-    func isFileOpen(path: String) -> Bool
-    func claudeCodeProcessCount(workspacePath: String) -> Int
+    func openCodexRolloutPaths() -> Set<String>
+    func claudeCodeProcessCounts() -> [String: Int]
 }
 
 public extension ProcessChecker {
-    func claudeCodeProcessCount(workspacePath: String) -> Int { 0 }
+    func claudeCodeProcessCounts() -> [String: Int] { [:] }
 }
 
-/// Uses `lsof -t` to check if any process has the file open.
-/// Fast for Codex (holds rollout files open with write descriptors).
-/// Unreliable for CC (claude closes the transcript between writes) — use mtime instead.
 public struct LsofProcessChecker: ProcessChecker {
     public init() {}
 
-    public func isFileOpen(path: String) -> Bool {
+    public func openCodexRolloutPaths() -> Set<String> {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        proc.arguments = ["-t", "--", path]
+        proc.arguments = ["-nP", "-c", "codex", "-c", "Codex", "-Fn"]
         let pipe = Pipe()
         proc.standardOutput = pipe
         proc.standardError = FileHandle.nullDevice
-        do { try proc.run() } catch { return false }
+        do { try proc.run() } catch { return [] }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         proc.waitUntilExit()
-        let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return Set(output.split(separator: "\n").compactMap {
+            guard $0.hasPrefix("n/"), $0.hasSuffix(".jsonl") else { return nil }
+            return URL(fileURLWithPath: String($0.dropFirst())).standardizedFileURL.path
+        })
     }
 
-    public func claudeCodeProcessCount(workspacePath: String) -> Int {
-        let workspace = Self.normalizedPath(workspacePath)
-        guard !workspace.isEmpty else { return 0 }
-
-        return claudeCodeCwds().filter { $0 == workspace }.count
+    public func claudeCodeProcessCounts() -> [String: Int] {
+        claudeCodeCwds().reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 
     /// Normalized cwds of all live `claude` processes, via one `pgrep` + one batched `lsof`.
@@ -61,7 +57,7 @@ public struct LsofProcessChecker: ProcessChecker {
     private func claudeCodePIDs() -> [Int32] {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        proc.arguments = ["-if", "claude"]
+        proc.arguments = ["-ix", "claude"]
         let pipe = Pipe()
         proc.standardOutput = pipe
         proc.standardError = FileHandle.nullDevice
@@ -77,7 +73,7 @@ public struct LsofProcessChecker: ProcessChecker {
         }
     }
 
-    private static func normalizedPath(_ path: String) -> String {
+    static func normalizedPath(_ path: String) -> String {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
         let normalized = URL(fileURLWithPath: trimmed).standardizedFileURL.path
@@ -90,8 +86,9 @@ public struct LsofProcessChecker: ProcessChecker {
 /// - Claude Code: mtime recency check (claude closes transcript between writes)
 /// - Fallback: mtime recency for unrecognized providers or when lsof fails
 public struct LsofLivenessFilter: LivenessFilter {
-    private let checker: ProcessChecker
     private let now: () -> Date
+    private let openCodexRollouts: () -> Set<String>
+    private let claudeProcessCounts: () -> [String: Int]
     /// How long a CC working session stays "alive" after its last file write (seconds).
     private let ccActiveStaleAfter: TimeInterval
     /// How long a CC session stays "alive" after its last file write (seconds).
@@ -104,24 +101,39 @@ public struct LsofLivenessFilter: LivenessFilter {
         now: @escaping () -> Date = Date.init,
         ccActiveStaleAfter: TimeInterval = 60,
         ccStaleAfter: TimeInterval = 300,
-        fallbackStaleAfter: TimeInterval = 300
+        fallbackStaleAfter: TimeInterval = 300,
+        openCodexRollouts: (() -> Set<String>)? = nil,
+        claudeProcessCounts: (() -> [String: Int])? = nil
     ) {
-        self.checker = checker
         self.now = now
         self.ccActiveStaleAfter = ccActiveStaleAfter
         self.ccStaleAfter = ccStaleAfter
         self.fallbackStaleAfter = fallbackStaleAfter
+        self.openCodexRollouts = openCodexRollouts ?? checker.openCodexRolloutPaths
+        self.claudeProcessCounts = claudeProcessCounts ?? checker.claudeCodeProcessCounts
     }
 
     public func aliveSessions(from sessions: [RawSession]) -> [RawSession] {
         let currentTime = now()
-        let ccWorkingIDs = liveClaudeCodeWorkingSessionIDs(from: sessions, now: currentTime)
+        var claudeCounts: [String: Int]?
+        func claudeCount(_ workspace: String) -> Int {
+            let path = Self.normalizedWorkspacePath(workspace)
+            guard !path.isEmpty else { return 0 }
+            if claudeCounts == nil { claudeCounts = claudeProcessCounts() }
+            return claudeCounts?[path] ?? 0
+        }
+        let ccWorkingIDs = liveClaudeCodeWorkingSessionIDs(from: sessions, now: currentTime, claudeCount: claudeCount)
+        var openRollouts: Set<String>?
         return sessions.filter { session in
-            isAlive(session: session, now: currentTime, ccWorkingIDs: ccWorkingIDs)
+            isAlive(session: session, now: currentTime, ccWorkingIDs: ccWorkingIDs,
+                    openRollouts: &openRollouts, claudeCount: claudeCount)
         }
     }
 
-    private func isAlive(session: RawSession, now: Date, ccWorkingIDs: Set<String>) -> Bool {
+    private func isAlive(
+        session: RawSession, now: Date, ccWorkingIDs: Set<String>, openRollouts: inout Set<String>?,
+        claudeCount: (String) -> Int
+    ) -> Bool {
         // Event-backed sources own their pruning policy and already encode whether a session is
         // current. Trust them without applying file-handle/mtime heuristics meant for transcripts.
         if session.isEventSignal {
@@ -133,27 +145,28 @@ public struct LsofLivenessFilter: LivenessFilter {
             if session.status == .working {
                 return ccWorkingIDs.contains(session.id)
             }
-            if session.status == .needsInput,
-               checker.claudeCodeProcessCount(workspacePath: session.workspacePath) > 0 {
+            if session.status == .needsInput, now.timeIntervalSince(session.updatedAt) > ccStaleAfter,
+               claudeCount(session.workspacePath) > 0 {
                 return true
             }
 
             return now.timeIntervalSince(session.updatedAt) <= ccStaleAfter
 
+        case "codex":
+            // A recent rollout already passes the mtime fallback, so it needs no process check.
+            if now.timeIntervalSince(session.updatedAt) <= fallbackStaleAfter { return true }
+            if openRollouts == nil { openRollouts = openCodexRollouts() }
+            return openRollouts?.contains(session.fileURL.standardizedFileURL.path) == true
         default:
-            // Codex (and others): try lsof open-handle first
-            if checker.isFileOpen(path: session.fileURL.path) {
-                return true // process alive → keep regardless of age
-            }
-            // lsof returned empty: either process died or lsof failed
-            // Fall back to mtime as safety net
             return now.timeIntervalSince(session.updatedAt) <= fallbackStaleAfter
         }
     }
 
-    private func liveClaudeCodeWorkingSessionIDs(from sessions: [RawSession], now: Date) -> Set<String> {
+    private func liveClaudeCodeWorkingSessionIDs(
+        from sessions: [RawSession], now: Date, claudeCount: (String) -> Int
+    ) -> Set<String> {
         var liveIDs: Set<String> = []
-        let workingSessions = sessions.filter { $0.provider == "claude-code" && $0.status == .working }
+        let workingSessions = sessions.filter { !$0.isEventSignal && $0.provider == "claude-code" && $0.status == .working }
         let byWorkspace = Dictionary(grouping: workingSessions, by: { Self.normalizedWorkspacePath($0.workspacePath) })
 
         for (workspace, sessions) in byWorkspace {
@@ -166,12 +179,17 @@ public struct LsofLivenessFilter: LivenessFilter {
             let recent = sorted.filter { now.timeIntervalSince($0.updatedAt) <= ccActiveStaleAfter }
             liveIDs.formUnion(recent.map(\.id))
 
-            let processCount = checker.claudeCodeProcessCount(workspacePath: workspace)
-            let remainingSlots = max(0, processCount - recent.count)
+            let stale = sorted.filter { now.timeIntervalSince($0.updatedAt) > ccActiveStaleAfter }
+            guard !stale.isEmpty else { continue }
+            let eventBackedIDs = Set(sessions.filter {
+                $0.provider == "claude-code" && $0.isEventSignal
+                    && Self.normalizedWorkspacePath($0.workspacePath) == workspace && $0.status == .working
+            }.map(\.id))
+            let processCount = claudeCount(workspace)
+            let remainingSlots = max(0, processCount - Set(recent.map(\.id)).union(eventBackedIDs).count)
             guard remainingSlots > 0 else { continue }
 
-            let stale = sorted.filter { now.timeIntervalSince($0.updatedAt) > ccActiveStaleAfter }
-            liveIDs.formUnion(stale.prefix(remainingSlots).map(\.id))
+            liveIDs.formUnion(stale.filter { !eventBackedIDs.contains($0.id) }.prefix(remainingSlots).map(\.id))
         }
 
         return liveIDs

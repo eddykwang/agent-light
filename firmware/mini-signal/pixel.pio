@@ -1,0 +1,13 @@
+.program mini_signal_pixel
+.side_set 1
+
+; 10 cycles per bit. At 8 MHz, high time is 375 ns for 0 and 750 ns for 1.
+.wrap_target
+    out x, 1          side 0 [2]
+    jmp !x send_zero  side 1 [2]
+    jmp next_bit      side 1 [2]
+send_zero:
+    nop               side 0 [2]
+next_bit:
+    nop               side 0
+.wrap

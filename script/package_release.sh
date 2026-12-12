@@ -62,6 +62,8 @@ chmod +x "$APP_MACOS/AgentCodexHook"
 cp "$APP_ICON" "$APP_RESOURCES/AppIcon.icns"
 cp -R "$ROOT_DIR/Resources/ProviderIcons" "$APP_RESOURCES/ProviderIcons"
 cp -R "$DESKTOP_LIGHT_ASSETS" "$APP_RESOURCES/DesktopLightAssets"
+cp -R "$ROOT_DIR/Resources/MiniSignal" "$APP_RESOURCES/MiniSignal"
+cp "$ROOT_DIR/Resources/NotificationSounds/"*.wav "$APP_RESOURCES/"
 
 cat >"$INFO_PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -88,6 +90,8 @@ cat >"$INFO_PLIST" <<PLIST
   <string>$MIN_SYSTEM_VERSION</string>
   <key>LSUIElement</key>
   <true/>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Agent Light uses the Mini Signal USB volume to install firmware updates you select.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
 </dict>

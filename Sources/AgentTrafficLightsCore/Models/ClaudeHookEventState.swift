@@ -11,6 +11,8 @@ public struct ClaudeHookEventState: Codable, Equatable {
     /// Set only for turn-completion events (`Stop`). A monotonic marker that lets the app
     /// edge-trigger a "task finished" notification exactly once, independent of `status`.
     public let completedAt: Date?
+    public let endedAt: Date?
+    public let pendingStopAt: Date?
 
     public init(
         version: Int = 1,
@@ -20,7 +22,9 @@ public struct ClaudeHookEventState: Codable, Equatable {
         workspacePath: String,
         transcriptPath: String?,
         updatedAt: Date,
-        completedAt: Date? = nil
+        completedAt: Date? = nil,
+        endedAt: Date? = nil,
+        pendingStopAt: Date? = nil
     ) {
         self.version = version
         self.sessionId = sessionId
@@ -30,5 +34,7 @@ public struct ClaudeHookEventState: Codable, Equatable {
         self.transcriptPath = transcriptPath
         self.updatedAt = updatedAt
         self.completedAt = completedAt
+        self.endedAt = endedAt
+        self.pendingStopAt = pendingStopAt
     }
 }

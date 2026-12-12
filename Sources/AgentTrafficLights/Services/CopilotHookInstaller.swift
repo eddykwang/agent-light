@@ -13,7 +13,7 @@ enum CopilotHookInstallerError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .conflictingConfiguration(let path):
-            return "A non-Agent Light hook file already exists at \(path). Move or rename it before installing."
+            return "The hook file at \(path) contains configuration Agent Light does not own. Preserve your custom entries in another hook file before repairing or removing it."
         }
     }
 }
@@ -50,7 +50,7 @@ enum CopilotHookInstaller {
         guard let configuration = try? readConfiguration(hooksURL) else {
             return .conflict
         }
-        guard containsAgentLightHook(configuration) else {
+        guard isOwnedConfiguration(configuration) else {
             return .conflict
         }
         return isCurrent(configuration, hookBinaryURL: hookBinaryURL) ? .installed : .needsReinstall
@@ -62,7 +62,7 @@ enum CopilotHookInstaller {
     ) throws {
         if FileManager.default.fileExists(atPath: hooksURL.path) {
             guard let existing = try? readConfiguration(hooksURL),
-                  containsAgentLightHook(existing) else {
+                  isOwnedConfiguration(existing) else {
                 throw CopilotHookInstallerError.conflictingConfiguration(hooksURL.path)
             }
         }
@@ -80,7 +80,7 @@ enum CopilotHookInstaller {
     ) throws {
         if FileManager.default.fileExists(atPath: hooksURL.path) {
             guard let existing = try? readConfiguration(hooksURL),
-                  containsAgentLightHook(existing) else {
+                  isOwnedConfiguration(existing) else {
                 throw CopilotHookInstallerError.conflictingConfiguration(hooksURL.path)
             }
             try FileManager.default.removeItem(at: hooksURL)
@@ -157,17 +157,28 @@ enum CopilotHookInstaller {
         }
     }
 
-    private static func containsAgentLightHook(_ value: Any) -> Bool {
-        if let string = value as? String {
-            return string.contains("AgentCopilotHook")
+    private static func isOwnedConfiguration(_ config: [String: Any]) -> Bool {
+        guard Set(config.keys) == ["version", "hooks"], (config["version"] as? NSNumber)?.intValue == 1,
+              let hooks = config["hooks"] as? [String: [[String: Any]]], !hooks.isEmpty else { return false }
+        return hooks.allSatisfy { event, entries in
+            let notification = event == "notification"
+            guard notification || hookEvents.contains(event), entries.count == 1, let entry = entries.first,
+                  Set(entry.keys) == (notification ? ["type", "bash", "timeoutSec", "matcher"] : ["type", "bash", "timeoutSec"]),
+                  entry["type"] as? String == "command", (entry["timeoutSec"] as? NSNumber)?.intValue == timeoutSeconds,
+                  !notification || entry["matcher"] as? String == notificationMatcher,
+                  let bash = entry["bash"] as? String, bash.hasPrefix("'"), bash.hasSuffix("' \(event)") else { return false }
+            let quotedPath = String(bash.dropLast(event.count + 1))
+            let path = String(quotedPath.dropFirst().dropLast()).replacingOccurrences(of: "'\\''", with: "'")
+            return path.hasPrefix("/") && path.hasSuffix("/AgentCopilotHook") && shellQuoted(path) == quotedPath
         }
-        if let dictionary = value as? [String: Any] {
-            return dictionary.values.contains(where: containsAgentLightHook)
-        }
-        if let array = value as? [Any] {
-            return array.contains(where: containsAgentLightHook)
-        }
-        return false
+    }
+
+    static func lastReceivedEvent(eventsRoot: URL = defaultEventsRoot) -> Date? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: eventsRoot,
+                                                                 includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { $0.pathExtension == "json" }.compactMap {
+            try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        }.max()
     }
 
     private static func readConfiguration(_ url: URL) throws -> [String: Any] {

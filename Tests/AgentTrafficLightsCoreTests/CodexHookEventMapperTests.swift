@@ -44,10 +44,20 @@ final class CodexHookEventMapperTests: XCTestCase {
         let interrupted = try XCTUnwrap(CodexHookEventMapper.state(from: event("Interrupt"), previous: working))
         XCTAssertEqual(interrupted.status, .idle)
         XCTAssertNil(interrupted.completedAt)
+        XCTAssertNil(CodexHookEventMapper.state(from: event("PostToolUse"), previous: interrupted))
         let ended = try XCTUnwrap(CodexHookEventMapper.state(from: event("SessionEnd"), previous: interrupted))
         XCTAssertNotNil(ended.endedAt)
         XCTAssertNil(ended.completedAt)
         XCTAssertNil(CodexHookEventMapper.state(from: event("SessionStart"), previous: ended)?.endedAt)
+    }
+
+    func testAsyncInputDoesNotClearOnToolResult() throws {
+        var pre = event("PreToolUse"); pre["tool_name"] = "request_user_input_async"
+        let waiting = try XCTUnwrap(CodexHookEventMapper.state(from: pre))
+        var post = event("PostToolUse"); post["tool_name"] = "request_user_input_async"
+        let result = try XCTUnwrap(CodexHookEventMapper.state(from: post, previous: waiting))
+        XCTAssertEqual(result.status, .needsInput)
+        XCTAssertEqual(CodexHookEventMapper.state(from: event("UserPromptSubmit"), previous: result)?.status, .working)
     }
 
     func testChildUnknownAndMalformedInputsAreIgnored() {

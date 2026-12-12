@@ -24,7 +24,8 @@ current Copilot CLI release that supports user-level hooks.
 
 - A submitted prompt reports `working`.
 - Actual permission prompts and elicitation dialogs report `needsInput`.
-- The main-agent stop event reports `idle` and advances the completion marker.
+- A main-agent stop is provisional. After a short grace period without observed
+  continuation, it reports `idle` and advances the completion marker.
 - Explicit unrecoverable errors and error/timeout session endings report
   `failed`.
 - Recoverable tool errors remain `working` because Copilot can retry or recover.
@@ -60,3 +61,5 @@ bundle. If the app moves, Settings shows **Hooks need reinstalling**; choose
 
 Choose **Remove** to delete only Agent Light's `agent-light.json` hook and its
 cached Copilot status files. Other Copilot hook files are never modified.
+Repair and removal refuse to overwrite a file that mixes Agent Light and
+custom entries. Settings distinguishes configuration from recent event delivery.

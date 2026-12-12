@@ -12,6 +12,7 @@ public struct CopilotHookEventState: Codable, Equatable {
     /// Set by `sessionEnd` so the collector can retain short-lived terminal sessions long
     /// enough for the app's polling loop to observe them.
     public let endedAt: Date?
+    public let pendingStopAt: Date?
 
     public init(
         version: Int = 1,
@@ -21,7 +22,8 @@ public struct CopilotHookEventState: Codable, Equatable {
         workspacePath: String,
         updatedAt: Date,
         completedAt: Date? = nil,
-        endedAt: Date? = nil
+        endedAt: Date? = nil,
+        pendingStopAt: Date? = nil
     ) {
         self.version = version
         self.sessionId = sessionId
@@ -31,5 +33,6 @@ public struct CopilotHookEventState: Codable, Equatable {
         self.updatedAt = updatedAt
         self.completedAt = completedAt
         self.endedAt = endedAt
+        self.pendingStopAt = pendingStopAt
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 
 public struct AgentSession: Codable, Equatable, Identifiable {
     public let id: String
+    public var identity: String { "\(provider):\(id)" }
     public let provider: String
     public let projectName: String
     public let status: AgentStatus
@@ -13,6 +14,11 @@ public struct AgentSession: Codable, Equatable, Identifiable {
     /// monotonic, edge-triggered marker — independent of the wobble-prone `status` field — so
     /// notifiers can fire "task finished" exactly once per turn without debouncing.
     public let completedAt: Date?
+    // Keep the whole-second date readable by older apps while preserving distinct quick turns.
+    private let completionMilliseconds: Double?
+    public var completionMarker: Date? {
+        completionMilliseconds.flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0 / 1_000) : nil } ?? completedAt
+    }
     /// Event-backed sessions must not infer completion from interruption or disappearance.
     public let usesCompletionMarker: Bool?
 
@@ -28,6 +34,7 @@ public struct AgentSession: Codable, Equatable, Identifiable {
         self.threadURL = threadURL
         self.updatedAt = updatedAt
         self.completedAt = completedAt
+        self.completionMilliseconds = completedAt.map { $0.timeIntervalSince1970 * 1_000 }
         self.usesCompletionMarker = usesCompletionMarker
     }
 
@@ -35,12 +42,12 @@ public struct AgentSession: Codable, Equatable, Identifiable {
         case id, provider, projectName, status, detail, workspacePath
         case threadURL = "threadUrl"
         case updatedAt
-        case completedAt
+        case completedAt, completionMilliseconds
         case usesCompletionMarker
     }
 
     /// Returns a copy with `completedAt` replaced — used when merging duplicate sessions so the
-    /// completion marker survives even when a different session wins the workspace dedup.
+    /// completion marker survives deduplication of records for the same session.
     public func withCompletedAt(_ value: Date?) -> AgentSession {
         AgentSession(id: id, provider: provider, projectName: projectName, status: status,
                      detail: detail, workspacePath: workspacePath, threadURL: threadURL,

@@ -23,6 +23,7 @@ between terminals.
 - One status panel for multiple agent sessions and projects.
 - Optional notifications when agents need attention or finish a turn.
 - A floating Desktop Light you can drag, resize, and keep above your windows.
+- An optional [Mini Signal](#mini-signal) USB light for your desk.
 - Horizontal or vertical lights, with launch-at-login support.
 
 ## Install
@@ -60,11 +61,20 @@ Open Agent Light and click its menu bar icon to see your sessions. Use
 failure. Lights dim when agents are idle; gray means the status is unknown.
 
 Codex hooks need a supported runtime (use 0.169 or later) and manual trust in
-Codex. Without hooks, Codex and Claude approval prompts may be missed.
+Codex. Codex yellow requires a recorded question card or live App Server
+confirmation; Claude approval prompts require hooks.
 Copilot support covers the local CLI.
 
 See the [usage guide](docs/usage.md) for Desktop Light, notifications, custom
 configuration directories, and troubleshooting.
+
+## Mini Signal
+
+Mini Signal mirrors agent activity on an RP2040-Zero's onboard RGB LED over USB-C.
+Flash a compatible board once with the [bundled firmware](Resources/MiniSignal/mini-signal.uf2).
+Then open **Settings → Mini Signal** to adjust brightness, focus on a project,
+schedule night mode, test the LED, or install future firmware updates.
+See the [firmware build and hardware acceptance guide](docs/mini-signal.md) for UF2 flashing, manual colors, and App testing.
 
 ## Privacy
 

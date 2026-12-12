@@ -27,7 +27,7 @@ struct StatusParser {
         var orderedKeys: [String] = []
 
         for session in snapshot.sessions {
-            let key = deduplicationKey(for: session)
+            let key = session.identity
 
             guard let existing = sessionsByKey[key] else {
                 sessionsByKey[key] = session
@@ -39,8 +39,8 @@ struct StatusParser {
             let candidateDate = session.updatedAt ?? .distantPast
 
             // The completion marker is independent of status/recency, so keep the latest one
-            // even when a different session wins the workspace dedup.
-            let mergedCompletedAt = latest(existing.completedAt, session.completedAt)
+            // even when a newer record for the same session wins.
+            let mergedCompletedAt = latest(existing.completionMarker, session.completionMarker)
             let winner = candidateDate >= existingDate ? session : existing
             sessionsByKey[key] = winner.withCompletedAt(mergedCompletedAt)
         }
@@ -48,7 +48,8 @@ struct StatusParser {
         return StatusSnapshot(
             version: snapshot.version,
             updatedAt: snapshot.updatedAt,
-            sessions: orderedKeys.compactMap { sessionsByKey[$0] }
+            sessions: orderedKeys.compactMap { sessionsByKey[$0] },
+            unavailableProviders: snapshot.unavailableProviders
         )
     }
 
@@ -59,31 +60,4 @@ struct StatusParser {
         }
     }
 
-    private func deduplicationKey(for session: AgentSession) -> String {
-        if session.provider == "claude-code", let workspacePath = session.workspacePath?.normalizedPathForDeduplication {
-            return "\(session.provider):\(workspacePath)"
-        }
-
-        return "\(session.provider):\(session.id)"
-    }
-}
-
-private extension String {
-    var normalizedPathForDeduplication: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return nil
-        }
-
-        let normalized = URL(fileURLWithPath: trimmed).standardizedFileURL.path
-        return normalized == "/" ? normalized : normalized.trimmingTrailingSlashes()
-    }
-
-    func trimmingTrailingSlashes() -> String {
-        var value = self
-        while value.count > 1, value.hasSuffix("/") {
-            value.removeLast()
-        }
-        return value
-    }
 }

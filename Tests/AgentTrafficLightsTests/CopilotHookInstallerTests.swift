@@ -73,6 +73,24 @@ final class CopilotHookInstallerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: eventsRoot.appendingPathComponent("keep.txt").path))
     }
 
+    func testMixedFileWithValidAgentLightEntryCannotBeOverwrittenOrRemoved() throws {
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("agent-light.json")
+        let binary = URL(fileURLWithPath: "/Applications/Agent Light.app/Contents/MacOS/AgentCopilotHook")
+        try CopilotHookInstaller.install(hookBinaryURL: binary, hooksURL: url)
+        var object = try configuration(at: url)
+        var hooks = try XCTUnwrap(object["hooks"] as? [String: [[String: Any]]])
+        hooks["postToolUse", default: []].append(["type": "command", "bash": "custom-observer"])
+        object["hooks"] = hooks
+        let mixed = try JSONSerialization.data(withJSONObject: object)
+        try mixed.write(to: url)
+        XCTAssertEqual(CopilotHookInstaller.status(hookBinaryURL: binary, hooksURL: url), .conflict)
+        XCTAssertThrowsError(try CopilotHookInstaller.install(hookBinaryURL: binary, hooksURL: url))
+        XCTAssertThrowsError(try CopilotHookInstaller.remove(hooksURL: url, eventsRoot: root))
+        XCTAssertEqual(try Data(contentsOf: url), mixed)
+    }
+
     func testShellQuotesSingleQuoteInBundlePath() throws {
         let root = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

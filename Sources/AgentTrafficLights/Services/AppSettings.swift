@@ -119,6 +119,8 @@ final class AppSettings: ObservableObject {
         static let desktopLightPositionX = "desktopLightPositionX"
         static let desktopLightPositionY = "desktopLightPositionY"
         static let desktopLightScale = "desktopLightScale"
+        static let miniSignalBrightness = "miniSignalBrightness"
+        static let miniSignalModes = "miniSignalModes"
     }
 
     private let defaults: UserDefaults
@@ -140,6 +142,7 @@ final class AppSettings: ObservableObject {
             defaults.set(claudeCodeStatusMode.rawValue, forKey: Keys.claudeCodeStatusMode)
         }
     }
+
 
     @Published var notificationsEnabled: Bool {
         didSet {
@@ -196,6 +199,20 @@ final class AppSettings: ObservableObject {
     @Published var desktopLightVisible: Bool {
         didSet {
             defaults.set(desktopLightVisible, forKey: Keys.desktopLightVisible)
+        }
+    }
+
+    @Published var miniSignalBrightness: UInt8 {
+        didSet {
+            defaults.set(Int(miniSignalBrightness), forKey: Keys.miniSignalBrightness)
+        }
+    }
+
+    @Published var miniSignalModes: MiniSignalModes {
+        didSet {
+            if let data = try? JSONEncoder().encode(miniSignalModes) {
+                defaults.set(data, forKey: Keys.miniSignalModes)
+            }
         }
     }
 
@@ -262,6 +279,9 @@ final class AppSettings: ObservableObject {
         self.launchAtLogin = defaults.object(forKey: Keys.launchAtLogin) as? Bool ?? false
         self.hasCompletedOnboarding = defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool ?? false
         self.desktopLightVisible = defaults.object(forKey: Keys.desktopLightVisible) as? Bool ?? false
+        self.miniSignalBrightness = UInt8(clamping: defaults.object(forKey: Keys.miniSignalBrightness) as? Int ?? 32)
+        self.miniSignalModes = defaults.data(forKey: Keys.miniSignalModes)
+            .flatMap { try? JSONDecoder().decode(MiniSignalModes.self, from: $0) } ?? MiniSignalModes()
     }
 
     private static func loadCompletionNotificationMode(defaults: UserDefaults) -> CompletionNotificationMode {

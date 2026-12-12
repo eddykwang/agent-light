@@ -42,7 +42,7 @@ every permission or input prompt.
 - last prompt marker -> `idle`
 - unrecognized or empty transcript state -> `unknown`
 
-Transcript-only mode intentionally avoids treating every tool error as a red
+Transcript-only mode does not send completion alerts. It avoids treating tool errors as a red
 failure state. Claude Code can recover from many tool errors inside a normal
 turn, so marking those as failed caused too many false alarms.
 
@@ -71,6 +71,17 @@ events cannot replace or delete the main session's hook state.
 Hooks mode improves detection for states that transcript mode cannot always see,
 especially permission prompts, explicit input requests, stop events, and failed
 stop events.
+
+Ordinary tool checks only turn yellow when Claude emits a `permission_prompt`
+notification, not when a permission check begins. That notification can arrive
+several seconds after the prompt opens. Explicit questions and plan confirmations
+turn yellow immediately when Claude calls `AskUserQuestion` or `ExitPlanMode`.
+
+A Stop candidate waits briefly for continuation activity before it can play a
+completion alert. Clean session end keeps the last confirmed result visible for
+up to 60 seconds, including failures. If a CLI disappears without sending an end
+event, old hook state is hidden once neither recent transcript activity nor an
+active CLI in that workspace corroborates it. Workspace liveness is best effort.
 
 ### Hook Privacy
 

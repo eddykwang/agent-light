@@ -95,10 +95,15 @@ final class CodexSourceTests: XCTestCase {
         let source = CodexRolloutSource(
             sessionsRoot: sessionsDir.path,
             now: { Date(timeIntervalSince1970: 10_000) },
-            candidateStaleAfter: 300
+            candidateStaleAfter: 300,
+            openRollouts: { [] }
         )
         let sessions = try source.currentSessions()
         XCTAssertEqual(sessions.count, 0)
+        let live = CodexRolloutSource(sessionsRoot: sessionsDir.path,
+                                     now: { Date(timeIntervalSince1970: 10_000) },
+                                     openRollouts: { [jsonl.path] })
+        XCTAssertEqual(try live.currentSessions().map(\.id), ["old"])
     }
 
     func testReusesCachedSessionWhenFileSignatureIsUnchanged() throws {

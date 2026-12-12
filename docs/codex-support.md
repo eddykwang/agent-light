@@ -1,12 +1,14 @@
 # Codex Support
 
 Agent Light detects Codex sessions automatically from local rollout files.
-Hooks are optional and add permission/input and completion signals.
+Hooks are optional and supplement lifecycle tracking; rollouts confirm completion.
+Yellow requires a confirmed user wait from the local Codex App Server or an
+unanswered asynchronous question card recorded in the active turn.
 
 ## Setup
 
-Open Agent Light to start automatic rollout detection. To add permission/input
-and completion signals, open **Settings → Agents → Codex** and choose
+Open Agent Light to start automatic rollout detection. To add lifecycle
+signals, open **Settings → Agents → Codex** and choose
 **Install Hooks**.
 
 Use Codex 0.169 or later; upgrade older CLI versions sharing the same Codex home
@@ -30,14 +32,24 @@ permission requests, completion, interruption, and session end. It writes compac
 state under `~/.agent-traffic-lights/codex-hooks/`.
 
 - Prompt submission and tool activity report `working`.
-- Permission requests and supported input-request tools report `needsInput`.
-- `Stop` reports `idle` and advances the completion marker once per turn.
+- An approval hook or tool call alone does not turn the light yellow. Agent Light
+  reads `waitingOnApproval` and `waitingOnUserInput` for monitored threads from the
+  running local App Server, without subscribing to, resuming, or replying to them.
+  Auto-review stays green, whether or not the thread has an active Goal.
+- Desktop asynchronous question cards can appear while Codex still reports that
+  it is working. Agent Light detects those structured cards from the rollout.
+  A matching reply or the end of the turn clears the card's yellow state.
+- Standalone CLI sessions and desktop sessions not hosted by the reachable local
+  App Server may not expose a confirmed wait. Check those clients directly for
+  questions and approval prompts; Agent Light does not guess.
+- `Stop` reports `idle`. The final rollout record determines whether the turn
+  completed successfully and may trigger a completion alert.
 - `Interrupt` and `SessionEnd` report `idle` without creating completion alerts.
 
 Child-scoped events cannot overwrite the main session. Duplicate or late tool
 events do not undo completion. Model-request retries are not treated as terminal
-failures. Hook state takes priority over a lagging rollout for the same session;
-clearly newer rollout data can recover when hooks stop updating.
+failures. A final rollout outcome supersedes hook activity for the same turn.
+Otherwise hook state takes priority over a lagging rollout for the same session.
 
 The helper returns `{}` and never makes a permission decision or asks Codex to
 continue. It stores status metadata, not prompts, tool arguments, or model
@@ -68,14 +80,18 @@ contacts GitHub for release information.
 Codex rollout files expose turn lifecycle events:
 
 - latest lifecycle event `task_started` -> `working`
-- latest lifecycle event `task_complete` -> `idle`
-- latest lifecycle event `turn_aborted` -> `idle`
+- latest lifecycle event `task_complete` with a terminal `error` -> `failed`
+- latest lifecycle event `task_complete` without a terminal error -> `idle` and
+  a completion marker when the record includes a timestamp
+- latest lifecycle event `turn_aborted` -> `idle` without a completion alert
 - no recognized lifecycle event -> `unknown`
 
 The collector tracks user threads, ChatGPT handoffs, and known older CLI root
 sessions, while filtering out Guardian and subagent rollouts.
-Codex approval-waiting state is not reliably represented in rollout JSONL, so
-the collector cannot reliably infer `needsInput` from rollouts alone.
+Red requires a terminal error in the local rollout, as supported by recent Codex
+versions. An older rollout without this field cannot confirm a failure.
+Confirmed Codex approval and input waits require a reachable local App Server
+that owns the monitored thread.
 
 ## Liveness
 

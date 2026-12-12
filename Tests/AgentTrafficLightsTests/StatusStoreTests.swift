@@ -37,7 +37,7 @@ final class StatusStoreTests: XCTestCase {
 
         let store = StatusStore(
             parser: StatusParser(),
-            now: { ISO8601DateFormatter().date(from: "2026-06-06T10:43:00Z")! }
+            now: { ISO8601DateFormatter().date(from: "2026-06-06T10:42:05Z")! }
         )
         store.reload(from: url.path)
 
@@ -93,7 +93,7 @@ final class StatusStoreTests: XCTestCase {
         store.reload(from: url.path)
 
         XCTAssertEqual(store.aggregateStatus, .needsInput)
-        XCTAssertEqual(store.visibleSessions.map(\.id), ["fresh-yellow", "old-red"])
+        XCTAssertEqual(store.visibleSessions.map(\.id), ["old-red", "fresh-yellow"])
         XCTAssertEqual(store.message, "2 agent sessions")
     }
 
@@ -120,7 +120,7 @@ final class StatusStoreTests: XCTestCase {
         store.reload(from: url.path)
 
         XCTAssertEqual(store.aggregateStatus, .working)
-        XCTAssertEqual(store.visibleSessions.map(\.id), ["old-idle", "active-working"])
+        XCTAssertEqual(store.visibleSessions.map(\.id), ["active-working", "old-idle"])
         XCTAssertEqual(store.message, "2 agent sessions")
     }
 
@@ -140,7 +140,7 @@ final class StatusStoreTests: XCTestCase {
 
         let store = StatusStore(
             parser: StatusParser(),
-            now: { ISO8601DateFormatter().date(from: "2026-06-06T10:43:00Z")! }
+            now: { ISO8601DateFormatter().date(from: "2026-06-06T10:42:05Z")! }
         )
         var emissions = 0
         store.$aggregateStatus
@@ -152,5 +152,25 @@ final class StatusStoreTests: XCTestCase {
         store.reload(from: url.path)
 
         XCTAssertEqual(emissions, 1)
+    }
+
+    func testUnchangedSnapshotExpiresAndRecoversAfterNewWrite() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var now = Date(timeIntervalSince1970: 1000)
+        let store = StatusStore(now: { now }, staleAfter: 6)
+        let session = AgentSession(id: "a", provider: "codex", projectName: "A", status: .working,
+                                   detail: nil, workspacePath: nil, threadURL: nil, updatedAt: now)
+        let writer = StatusFileWriter()
+        try writer.write(StatusSnapshot(version: 1, updatedAt: now, sessions: [session]), to: url.path)
+        store.reload(from: url.path)
+        XCTAssertEqual(store.aggregateStatus, .working)
+        now.addTimeInterval(10)
+        store.reload(from: url.path)
+        XCTAssertEqual(store.aggregateStatus, .unknown)
+        XCTAssertNil(store.snapshot)
+        try writer.write(StatusSnapshot(version: 1, updatedAt: now, sessions: [session]), to: url.path)
+        store.reload(from: url.path)
+        XCTAssertEqual(store.aggregateStatus, .working)
     }
 }

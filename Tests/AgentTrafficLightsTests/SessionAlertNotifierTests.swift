@@ -4,51 +4,91 @@ import XCTest
 
 @MainActor
 final class SessionAlertNotifierTests: XCTestCase {
-    func testFiresOnlyOnTransitionIntoAttention() {
-        var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
-
-        notifier.update(aggregate: .working, sessions: [], notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .needsInput, sessions: [], notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .needsInput, sessions: [], notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .failed, sessions: [], notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .idle, sessions: [], notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .needsInput, sessions: [], notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-
-        XCTAssertEqual(posted.count, 3)
+    func testCustomSoundsDoNotRequestSystemNotificationPlayback() {
+        XCTAssertEqual(SessionAlertSound.completion.resourceName, "AgentLightCompletion.wav")
+        XCTAssertEqual(SessionAlertSound.needsInput.resourceName, "AgentLightNeedsInput.wav")
+        XCTAssertNil(SessionAlertSound.completion.notificationSound)
+        XCTAssertNil(SessionAlertSound.needsInput.notificationSound)
+        XCTAssertNil(SessionAlertSound.system.resourceName)
+        XCTAssertNotNil(SessionAlertSound.system.notificationSound)
     }
 
-    func testFiresOnAggregateWorkingToIdleWhenAllCompletionNotificationsAreEnabled() {
+    func testFiresOnlyOnTransitionIntoAttention() {
+        var sounds: [SessionAlertSound] = []
+        let notifier = SessionAlertNotifier(post: { _, _, sound in sounds.append(sound) })
+
+        for status in [AgentStatus.working, .needsInput, .needsInput, .failed, .idle, .needsInput] {
+            notifier.update(aggregate: status, sessions: [session(id: "a", status: status)],
+                            notifyOnAttention: true, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
+        }
+
+        XCTAssertEqual(sounds, [.needsInput, .system, .needsInput])
+    }
+
+    func testAllIdleRequiresExplicitCodexCompletion() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(aggregate: .idle, sessions: [], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .working, sessions: [session(id: "a", status: .working)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .working, sessions: [session(id: "a", status: .working)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
-        notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
-        notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
+        let completed = session(id: "a", status: .idle, completedAt: Date(timeIntervalSince1970: 100))
+        notifier.update(aggregate: .idle, sessions: [completed], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
+        notifier.update(aggregate: .idle, sessions: [completed], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .working, sessions: [session(id: "a", status: .working)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .failed, sessions: [session(id: "a", status: .failed)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .working, sessions: [session(id: "a", status: .working)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
         notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
 
-        XCTAssertEqual(posted, ["All agents are idle", "All agents are idle"])
+        XCTAssertEqual(posted, ["All agents are idle"])
+    }
+
+    func testQuickFirstSeenCompletionNotifiesOnceButStartupHistoryDoesNot() {
+        var now = Date(timeIntervalSince1970: 100)
+        var posted: [String] = []
+        let notifier = SessionAlertNotifier(now: { now }, post: { title, _, _ in posted.append(title) })
+        func push(_ sessions: [AgentSession]) {
+            notifier.update(aggregate: .idle, sessions: sessions, notifyOnAttention: false,
+                            notifyOnSessionCompletion: true, notifyOnAllCompletion: false)
+        }
+        push([session(id: "historical", status: .idle, completedAt: now.addingTimeInterval(-1))])
+        now.addTimeInterval(0.9)
+        let a = session(id: "fast", status: .idle, completedAt: now)
+        push([a]); push([]); push([a])
+        now.addTimeInterval(0.05)
+        push([session(id: "fast", status: .idle, completedAt: now)])
+        XCTAssertEqual(posted.count, 2)
+    }
+
+    func testUnknownAndUnavailableSuppressAllIdle() {
+        var posted: [String] = []
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
+        func push(_ status: AgentStatus, extra: [AgentSession] = [], unavailable: Bool = false, marker: Double? = nil) {
+            let sessions = [session(id: "a", status: status, completedAt: marker.map(Date.init(timeIntervalSince1970:)))] + extra
+            notifier.update(aggregate: status, sessions: sessions, hasUnavailableProviders: unavailable,
+                            notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: true)
+        }
+        push(.working)
+        push(.idle, extra: [session(id: "b", status: .unknown)], marker: 100)
+        push(.working)
+        push(.idle, unavailable: true, marker: 101)
+        XCTAssertTrue(posted.isEmpty)
     }
 
     func testDoesNotFireAggregateCompletionWhenAllCompletionNotificationsAreDisabled() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(aggregate: .working, sessions: [session(id: "a", status: .working)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
+        notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle, completedAt: Date())], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
 
         XCTAssertTrue(posted.isEmpty)
     }
 
     func testFiresWhenIndividualSessionMovesFromWorkingToIdle() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(
             aggregate: .working,
@@ -63,7 +103,7 @@ final class SessionAlertNotifierTests: XCTestCase {
         notifier.update(
             aggregate: .working,
             sessions: [
-                session(id: "garden", projectName: "Demo API", status: .idle),
+                session(id: "garden", projectName: "Demo API", status: .idle, completedAt: Date(timeIntervalSince1970: 100)),
                 session(id: "trains", projectName: "Demo Website", status: .working)
             ],
             notifyOnAttention: false,
@@ -73,7 +113,7 @@ final class SessionAlertNotifierTests: XCTestCase {
         notifier.update(
             aggregate: .working,
             sessions: [
-                session(id: "garden", projectName: "Demo API", status: .idle),
+                session(id: "garden", projectName: "Demo API", status: .idle, completedAt: Date(timeIntervalSince1970: 100)),
                 session(id: "trains", projectName: "Demo Website", status: .working)
             ],
             notifyOnAttention: false,
@@ -84,9 +124,9 @@ final class SessionAlertNotifierTests: XCTestCase {
         XCTAssertEqual(posted, ["Codex finished: Demo API"])
     }
 
-    func testFiresWhenWorkingSessionDisappearsAfterCompletion() {
+    func testCodexDisappearanceDoesNotImplyCompletion() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(
             aggregate: .working,
@@ -103,12 +143,12 @@ final class SessionAlertNotifierTests: XCTestCase {
             notifyOnAllCompletion: false
         )
 
-        XCTAssertEqual(posted, ["Codex finished: Demo API"])
+        XCTAssertTrue(posted.isEmpty)
     }
 
-    func testFiresWhenOneWorkingSessionDisappearsWhileAnotherKeepsWorking() {
+    func testCodexDisappearanceDoesNotNotifyWhileAnotherKeepsWorking() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(
             aggregate: .working,
@@ -128,22 +168,22 @@ final class SessionAlertNotifierTests: XCTestCase {
             notifyOnAllCompletion: false
         )
 
-        XCTAssertEqual(posted, ["Codex finished: Demo API"])
+        XCTAssertTrue(posted.isEmpty)
     }
 
     func testDoesNotFireIndividualCompletionWhenDisabled() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(aggregate: .working, sessions: [session(id: "a", status: .working)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
-        notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle)], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
+        notifier.update(aggregate: .idle, sessions: [session(id: "a", status: .idle, completedAt: Date())], notifyOnAttention: false, notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
 
         XCTAssertTrue(posted.isEmpty)
     }
 
     func testDuplicateSessionIDsDoNotCrashNotifier() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(
             aggregate: .working,
@@ -158,7 +198,7 @@ final class SessionAlertNotifierTests: XCTestCase {
         notifier.update(
             aggregate: .idle,
             sessions: [
-                session(id: "duplicate", projectName: "Newer", status: .idle)
+                session(id: "duplicate", projectName: "Newer", status: .idle, completedAt: Date())
             ],
             notifyOnAttention: false,
             notifyOnSessionCompletion: true,
@@ -170,7 +210,7 @@ final class SessionAlertNotifierTests: XCTestCase {
 
     func testClaudeCodeCompletionFiresImmediatelyOnStopMarker() {
         var posted: [(String, String)] = []
-        let notifier = SessionAlertNotifier(post: { title, body in posted.append((title, body)) })
+        let notifier = SessionAlertNotifier(post: { title, body, _ in posted.append((title, body)) })
         let workspacePath = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/garden-copilot")
             .path
@@ -200,7 +240,7 @@ final class SessionAlertNotifierTests: XCTestCase {
 
     func testClaudeCodeCompletionFiresOncePerTurnDespiteStatusFlapping() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
         let workspacePath = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/garden-copilot")
             .path
@@ -235,7 +275,7 @@ final class SessionAlertNotifierTests: XCTestCase {
 
     func testAttentionNotificationNamesAgentProjectAndReason() {
         var posted: [(String, String)] = []
-        let notifier = SessionAlertNotifier(post: { title, body in posted.append((title, body)) })
+        let notifier = SessionAlertNotifier(post: { title, body, _ in posted.append((title, body)) })
         let workspacePath = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/garden-copilot")
             .path
@@ -263,7 +303,7 @@ final class SessionAlertNotifierTests: XCTestCase {
 
     func testCopilotCompletionUsesMarkerAndProviderName() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
         let completedAt = Date(timeIntervalSince1970: 1_000)
 
         notifier.update(
@@ -305,7 +345,7 @@ final class SessionAlertNotifierTests: XCTestCase {
 
     func testCopilotAttentionUsesProviderName() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
 
         notifier.update(
             aggregate: .needsInput,
@@ -318,9 +358,39 @@ final class SessionAlertNotifierTests: XCTestCase {
         XCTAssertEqual(posted, ["Copilot CLI needs input: Demo"])
     }
 
+    func testNewYellowAlertsNotifyWhileAnotherAgentKeepsTheLightRed() {
+        var posted: [String] = []
+        var sounds: [SessionAlertSound] = []
+        let notifier = SessionAlertNotifier(post: { title, _, sound in
+            posted.append(title)
+            sounds.append(sound)
+        })
+        let red = session(id: "red", provider: "claude-code", projectName: "Red", status: .failed)
+        let yellow = session(id: "yellow", projectName: "Yellow", status: .needsInput)
+        let second = session(id: "yellow", provider: "copilot-cli", projectName: "Another", status: .needsInput)
+        func push(_ sessions: [AgentSession]) {
+            notifier.update(aggregate: .failed, sessions: sessions, notifyOnAttention: true,
+                            notifyOnSessionCompletion: false, notifyOnAllCompletion: false)
+        }
+
+        push([red])
+        push([red, yellow, second])
+        push([second, yellow, red])
+        push([red, session(id: "yellow", status: .working), second])
+        push([red, yellow, second])
+
+        XCTAssertEqual(posted, ["Claude Code failed: Red", "Codex needs input: Yellow",
+                                "Copilot CLI needs input: Another", "Codex needs input: Yellow"])
+        XCTAssertEqual(sounds, [.system, .needsInput, .needsInput, .needsInput])
+    }
+
     func testCodexHookCompletionUsesMarkerOnceEvenAfterNeedsInput() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        var sounds: [SessionAlertSound] = []
+        let notifier = SessionAlertNotifier(post: { title, _, sound in
+            posted.append(title)
+            sounds.append(sound)
+        })
         let marker = Date(timeIntervalSince1970: 100)
         notifier.update(aggregate: .needsInput, sessions: [session(id: "codex-hook", status: .needsInput)], notifyOnAttention: false, notifyOnSessionCompletion: true, notifyOnAllCompletion: true)
         let done = session(id: "codex-hook", status: .idle, completedAt: marker)
@@ -328,11 +398,12 @@ final class SessionAlertNotifierTests: XCTestCase {
         notifier.update(aggregate: .working, sessions: [session(id: "codex-hook", status: .working, completedAt: marker)], notifyOnAttention: false, notifyOnSessionCompletion: true, notifyOnAllCompletion: false)
         notifier.update(aggregate: .idle, sessions: [done], notifyOnAttention: false, notifyOnSessionCompletion: true, notifyOnAllCompletion: false)
         XCTAssertEqual(posted, ["Codex finished: Project", "All agents are idle"])
+        XCTAssertEqual(sounds, [.completion, .completion])
     }
 
     func testCodexHookInterruptionAndDisappearanceDoNotNotifyCompletion() {
         var posted: [String] = []
-        let notifier = SessionAlertNotifier(post: { title, _ in posted.append(title) })
+        let notifier = SessionAlertNotifier(post: { title, _, _ in posted.append(title) })
         func push(_ status: AgentStatus, present: Bool = true, completedAt: Date? = nil) {
             let hookSession = session(id: "hook", status: status, completedAt: completedAt, usesCompletionMarker: true)
             notifier.update(aggregate: status, sessions: present ? [hookSession] : [], notifyOnAttention: false,

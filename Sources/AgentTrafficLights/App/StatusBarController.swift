@@ -13,6 +13,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private let statusItem: NSStatusItem
     private let store: StatusStore
     private let settings: AppSettings
+    private let miniSignal: MiniSignalController
     private let updateChecker: UpdateChecker
     private let openAction = OpenCodexAction()
     private var panel: NSPanel?
@@ -21,9 +22,10 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private var panelAnchor: PanelAnchor = .statusItem
     private var cancellables: Set<AnyCancellable> = []
 
-    init(store: StatusStore, settings: AppSettings, updateChecker: UpdateChecker) {
+    init(store: StatusStore, settings: AppSettings, miniSignal: MiniSignalController, updateChecker: UpdateChecker) {
         self.store = store
         self.settings = settings
+        self.miniSignal = miniSignal
         self.updateChecker = updateChecker
         self.statusItem = NSStatusBar.system.statusItem(withLength: Self.menuBarLength(for: settings.orientation))
         super.init()
@@ -110,6 +112,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         StatusPanelView(
             store: store,
             settings: settings,
+            miniSignal: miniSignal,
             updateChecker: updateChecker,
             width: preferredPanelWidth(),
             openThread: { [weak self] session in
@@ -364,7 +367,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     private func showSettings(selectedTab: SettingsTab = .general) {
         if settingsWindowController == nil {
-            let controller = NSHostingController(rootView: SettingsView(settings: settings, selectedTab: selectedTab))
+            let controller = NSHostingController(rootView: SettingsView(settings: settings, miniSignal: miniSignal, selectedTab: selectedTab))
             let window = NSWindow(contentViewController: controller)
             window.title = "Settings"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -373,7 +376,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             window.center()
             settingsWindowController = NSWindowController(window: window)
         } else if let controller = settingsWindowController?.contentViewController as? NSHostingController<SettingsView> {
-            controller.rootView = SettingsView(settings: settings, selectedTab: selectedTab)
+            controller.rootView = SettingsView(settings: settings, miniSignal: miniSignal, selectedTab: selectedTab)
         }
 
         settingsWindowController?.showWindow(nil)
@@ -400,6 +403,7 @@ private final class StatusPanel: NSPanel {
 private struct StatusPanelView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var settings: AppSettings
+    @ObservedObject var miniSignal: MiniSignalController
     @ObservedObject var updateChecker: UpdateChecker
     let width: CGFloat
     let openThread: (AgentSession) -> Void
@@ -413,7 +417,7 @@ private struct StatusPanelView: View {
     let toggleDesktopLight: () -> Void
     let quit: () -> Void
 
-    @State private var selectedSessionID: String?
+    @State private var selectedSessionReference: AgentSession?
 
     var body: some View {
         content
@@ -433,7 +437,7 @@ private struct StatusPanelView: View {
                 session: selectedSession,
                 canOpenThread: OpenCodexAction().threadURLToOpen(for: selectedSession) != nil,
                 canOpenFolder: OpenCodexAction().folderURL(for: selectedSession) != nil,
-                back: { selectedSessionID = nil },
+                back: { selectedSessionReference = nil },
                 openThread: { openThread(selectedSession) },
                 openFolder: { openFolder(selectedSession) },
                 copyWorkspacePath: {
@@ -474,17 +478,28 @@ private struct StatusPanelView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(store.visibleSessions.isEmpty ? store.message : sessionCountText)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
+                HStack {
+                    Text(store.message)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    if let session = miniSignal.attentionSession {
+                        Spacer()
+                        Button(session.status == .failed ? "View Failed Session" : "View Waiting Session") {
+                            selectedSessionReference = session
+                        }
+                        .buttonStyle(.link)
+                        .controlSize(.small)
+                        .help(session.projectName)
+                    }
+                }
+                .padding(.top, 2)
 
                 if !store.visibleSessions.isEmpty {
-                    ForEach(store.visibleSessions, id: \.id) { session in
+                    ForEach(store.visibleSessions, id: \.identity) { session in
                         SessionPopoverRow(
                             session: session,
                             action: {
-                                selectedSessionID = session.id
+                                selectedSessionReference = session
                             }
                         )
                     }
@@ -515,14 +530,9 @@ private struct StatusPanelView: View {
         }
     }
 
-    private var sessionCountText: String {
-        let count = store.visibleSessions.count
-        return count == 1 ? "1 agent session" : "\(count) agent sessions"
-    }
-
     private var selectedSession: AgentSession? {
-        guard let selectedSessionID else { return nil }
-        return store.visibleSessions.first { $0.id == selectedSessionID }
+        guard let reference = selectedSessionReference else { return nil }
+        return store.snapshot?.sessions.first { $0.id == reference.id && $0.provider == reference.provider }
     }
 
     private var updateCheckTitle: String {

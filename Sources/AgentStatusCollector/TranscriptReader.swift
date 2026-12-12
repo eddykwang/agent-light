@@ -2,7 +2,8 @@ import Foundation
 
 public struct TranscriptReader {
     private static let newline = UInt8(ascii: "\n")
-    private static let headReadLimit = 64 * 1024
+    // shortcut: cap metadata reads at 1 MiB; switch to incremental field extraction if providers exceed it.
+    private static let headReadLimit = 1024 * 1024
     private static let tailChunkSize = 256 * 1024
     private static let tailReadLimit = 16 * 1024 * 1024
 
@@ -17,7 +18,7 @@ public struct TranscriptReader {
         var data = Data()
         var newlineCount = 0
         while data.count < Self.headReadLimit, newlineCount < 5 {
-            let chunk = try handle.read(upToCount: min(4096, Self.headReadLimit - data.count)) ?? Data()
+            let chunk = try handle.read(upToCount: min(64 * 1024, Self.headReadLimit - data.count)) ?? Data()
             if chunk.isEmpty { break }
             newlineCount += chunk.filter { $0 == Self.newline }.count
             data.append(chunk)
@@ -30,7 +31,7 @@ public struct TranscriptReader {
         return nil
     }
 
-    /// Returns up to `limit` most-recent parseable JSON objects from a JSONL file, in file order.
+    /// Returns the latest objects, extending past the limit only until a matching object is found.
     public func lastObjects(
         path: String,
         limit: Int,
@@ -57,17 +58,17 @@ public struct TranscriptReader {
             buffer.insert(contentsOf: chunk, at: 0)
 
             let hasFileStart = offset == 0
-            let parsed = Self.parseCompleteLines(fromTailBuffer: buffer, includesFileStart: hasFileStart)
+            let lines = Self.completeLines(fromTailBuffer: buffer, includesFileStart: hasFileStart)
             reversedObjects = []
             satisfiedPredicate = predicate == nil
 
-            for obj in parsed.reversed() {
+            for line in lines.reversed() {
+                guard let obj = Self.parseObject(line) else { continue }
                 reversedObjects.append(obj)
-                if let predicate, reversedObjects.count >= limit, predicate(obj) {
-                    satisfiedPredicate = true
-                    break
+                if !satisfiedPredicate, let predicate {
+                    satisfiedPredicate = predicate(obj)
                 }
-                if predicate == nil, reversedObjects.count >= limit {
+                if satisfiedPredicate, reversedObjects.count >= limit {
                     break
                 }
             }
@@ -80,12 +81,12 @@ public struct TranscriptReader {
         return reversedObjects.reversed()
     }
 
-    private static func parseCompleteLines(fromTailBuffer data: Data, includesFileStart: Bool) -> [[String: Any]] {
-        var lines = data.split(separator: newline, omittingEmptySubsequences: true)
+    private static func completeLines(fromTailBuffer data: Data, includesFileStart: Bool) -> ArraySlice<Data.SubSequence> {
+        var lines = data.split(separator: newline, omittingEmptySubsequences: true)[...]
         if !includesFileStart, data.first != newline, !lines.isEmpty {
             lines.removeFirst()
         }
-        return lines.compactMap(parseObject)
+        return lines
     }
 
     private static func parseObject(_ line: Data.SubSequence) -> [String: Any]? {

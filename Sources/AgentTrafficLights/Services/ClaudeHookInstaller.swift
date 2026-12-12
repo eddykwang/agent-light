@@ -6,9 +6,8 @@ enum ClaudeHookInstaller {
         .appendingPathComponent("settings.json")
 
     /// Events whose type is carried in the JSON payload (`hook_event_name`).
-    /// `needsInput` comes from the dedicated `PermissionRequest`/`Elicitation` events.
-    /// `PermissionDenied` is registered too but the mapper treats it as a no-op (the user already
-    /// responded). `Notification` is intentionally NOT here — its type is matcher-based (see below).
+    /// Keep the existing definitions compatible with previously installed helpers.
+    /// `Notification` is intentionally NOT here — its type is matcher-based (see below).
     private static let hookEvents = [
         "SessionStart",
         "UserPromptSubmit",
@@ -30,12 +29,16 @@ enum ClaudeHookInstaller {
 
     /// Match notifications and retain argv fallback for older Claude versions.
     /// We pass the notification type to the binary as an arg so it never has to guess from the
-    /// payload. Completion notifications use `idle_prompt`; permission/input alerts use the
-    /// attention-related matchers.
+    /// payload. Completion is separate from these user-facing state changes.
     private static let notificationMatchers = [
         "idle_prompt",
         "permission_prompt",
-        "elicitation_dialog"
+        "elicitation_dialog",
+        "elicitation_url_dialog",
+        "elicitation_complete",
+        "agent_needs_input",
+        "quota_auto_resume_stale",
+        "quota_auto_resume_fired"
     ]
 
     static func install(hookBinaryURL: URL, settingsURL: URL = defaultSettingsURL) throws {

@@ -48,35 +48,107 @@ public enum StatusClassifier {
 }
 
 extension StatusClassifier {
-    /// Classifies a Codex session from its most-recent rollout objects.
-    /// Field names confirmed by Phase 0 spike (2026-06-06).
-    /// Note: needsInput and failed are NOT classifiable from Codex rollout JSONL.
     public static func classifyCodex(objects: [[String: Any]]) -> (AgentStatus, String) {
-        guard !objects.isEmpty else { return (.unknown, "No rollout entries") }
+        if pendingCodexQuestion(in: objects) != nil {
+            return (.needsInput, "Codex is waiting for your input")
+        }
+        guard let event = objects.reversed().lazy.compactMap(CodexRolloutEvent.init).first else {
+            return (.unknown, objects.isEmpty ? "No rollout entries" : "Codex: no lifecycle event found")
+        }
+        return (event.status, event.detail)
+    }
 
-        // Lifecycle events that determine state (last one wins)
-        let lifecycleEvents: Set<String> = ["task_started", "task_complete", "turn_aborted"]
+    static func pendingCodexQuestion(in objects: [[String: Any]]) -> (turnID: String, date: Date?)? {
+        var answered: [String: Set<Int>] = [:]
+        for object in objects.reversed() {
+            // Only cards in the current running turn count; a finished or interrupted turn
+            // must not leave the light yellow if the client dismissed its card.
+            if CodexRolloutEvent(object) != nil { break }
+            guard object["type"] as? String == "event_msg",
+                  let payload = object["payload"] as? [String: Any],
+                  payload["type"] as? String == "item_completed",
+                  let item = payload["item"] as? [String: Any] else { continue }
+            switch item["type"] as? String {
+            case "UserMessage":
+                for part in item["content"] as? [[String: Any]] ?? [] {
+                    guard let text = part["text"] as? String else { continue }
+                    for (id, index) in codexQuestionReplies(text) { answered[id, default: []].insert(index) }
+                }
+            case "AgentMessage":
+                guard item["delivery"] as? String == "async",
+                      let id = item["id"] as? String, !id.isEmpty,
+                      let questions = item["questions"] as? [[String: Any]], !questions.isEmpty,
+                      let turnID = payload["turn_id"] as? String, !turnID.isEmpty,
+                      questions.indices.contains(where: { answered[id]?.contains($0) != true }) else { continue }
+                return (turnID, CodexRolloutEvent.timestamp(in: object))
+            default: continue
+            }
+        }
+        return nil
+    }
 
-        // Find the last lifecycle event_msg
-        var lastLifecycle: String? = nil
-        for obj in objects {
-            guard (obj["type"] as? String) == "event_msg",
-                  let payload = obj["payload"] as? [String: Any],
-                  let eventType = payload["type"] as? String,
-                  lifecycleEvents.contains(eventType) else { continue }
-            lastLifecycle = eventType
+    private static func codexQuestionReplies(_ text: String) -> [(String, Int)] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let start = "<send_user_message_question_reply>"
+        let end = "</send_user_message_question_reply>"
+        guard trimmed.hasPrefix(start), trimmed.hasSuffix(end),
+              let json = try? JSONSerialization.jsonObject(with: Data(trimmed.dropFirst(start.count).dropLast(end.count).utf8)) else {
+            return []
+        }
+        let replies = (json as? [[String: Any]]) ?? (json as? [String: Any]).map { [$0] } ?? []
+        return replies.compactMap {
+            guard let key = $0["questionItemId"] as? String,
+                  let parts = (try? JSONSerialization.jsonObject(with: Data(key.utf8))) as? [Any],
+                  parts.count == 3, parts[0] as? String == "request_user_input_async",
+                  let id = parts[1] as? String, let index = parts[2] as? Int else { return nil }
+            return (id, index)
+        }
+    }
+}
+
+struct CodexRolloutEvent {
+    let status: AgentStatus
+    let detail: String
+    let turnID: String?
+    let date: Date?
+    let completedAt: Date?
+
+    init?(_ object: [String: Any]) {
+        guard object["type"] as? String == "event_msg",
+              let payload = object["payload"] as? [String: Any],
+              let type = payload["type"] as? String else { return nil }
+        let isSuccess: Bool
+        switch type {
+        case "task_started", "turn_started":
+            status = .working
+            detail = "Codex is working"
+            isSuccess = false
+        case "task_complete", "turn_complete":
+            let failed = payload["error"] is [String: Any]
+            status = failed ? .failed : .idle
+            detail = failed ? "Codex turn failed" : "Last Codex turn completed"
+            isSuccess = !failed
+        case "turn_aborted":
+            status = .idle
+            detail = "Codex turn was interrupted"
+            isSuccess = false
+        default:
+            return nil
         }
 
-        switch lastLifecycle {
-        case "task_started":
-            return (.working, "Codex is working")
-        case "task_complete":
-            return (.idle, "Last Codex turn completed")
-        case "turn_aborted":
-            // User interrupted the turn — not a failure, treated as idle
-            return (.idle, "Codex turn was interrupted")
-        default:
-            return (.unknown, "Codex: no lifecycle event found")
+        turnID = payload["turn_id"] as? String
+        let timestamp = Self.timestamp(in: object)
+        let completionTime = (payload["completed_at"] as? Double).flatMap {
+            $0.isFinite && $0 > 0 ? Date(timeIntervalSince1970: $0) : nil
+        }
+        date = timestamp ?? completionTime
+        completedAt = isSuccess ? timestamp ?? completionTime : nil
+    }
+
+    static func timestamp(in object: [String: Any]) -> Date? {
+        (object["timestamp"] as? String).flatMap {
+            (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0))
+                ?? (try? Date.ISO8601FormatStyle().parse($0))
         }
     }
 }

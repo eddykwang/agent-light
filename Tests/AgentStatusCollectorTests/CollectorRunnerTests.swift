@@ -3,6 +3,108 @@ import AgentTrafficLightsCore
 @testable import AgentStatusCollector
 
 final class CollectorRunnerTests: XCTestCase {
+    func testUnreadableSourceIsNotReportedAsIdle() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("status.json")
+        let runner = CollectorRunner(sources: [UnavailableSource(), StubSource(sessions: [])],
+                                     liveness: AllAliveLiveness(), writer: StatusFileWriter(), statusPath: file.path)
+        try runner.runOnce()
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let snapshot = try decoder.decode(StatusSnapshot.self, from: Data(contentsOf: file))
+        XCTAssertEqual(snapshot.unavailableProviders, ["Test provider"])
+        XCTAssertEqual(snapshot.aggregateStatus, .unknown)
+    }
+    func testCodexRolloutWinsSameTurnAndRecoversWithoutWaitingForHookGrace() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let rollouts = root.appendingPathComponent("rollouts")
+        let hooks = root.appendingPathComponent("hooks")
+        try FileManager.default.createDirectory(at: rollouts, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: hooks, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let output = root.appendingPathComponent("status.json")
+        let rollout = rollouts.appendingPathComponent("rollout.jsonl")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let source = CodexRolloutSource(sessionsRoot: rollouts.path, now: { now })
+        let runner = CollectorRunner(
+            sources: [CodexHookSource(eventsRoot: hooks.path, now: { now }), source],
+            liveness: AllAliveLiveness(), writer: StatusFileWriter(), statusPath: output.path,
+            now: { now }
+        )
+        let hookFile = hooks.appendingPathComponent("root.json")
+        let stop = CodexHookEventState(
+            sessionId: "root", status: .idle, detail: "Hook Stop", workspacePath: "/tmp/demo",
+            transcriptPath: nil, updatedAt: now, completedAt: now, turnId: "turn-1", completedTurnId: "turn-1"
+        )
+        try encoder.encode(stop).write(to: hookFile)
+
+        var lines = [
+            #"{"type":"session_meta","payload":{"id":"root","cwd":"/tmp/demo","thread_source":"user"}}"#,
+            #"{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-1"}}"#,
+        ]
+        func snapshot() throws -> StatusSnapshot {
+            try lines.joined(separator: "\n").write(to: rollout, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: rollout.path)
+            try runner.runOnce()
+            return try decoder.decode(StatusSnapshot.self, from: Data(contentsOf: output))
+        }
+
+        XCTAssertNil(try snapshot().sessions.first?.completedAt, "Stop arrives before the final outcome")
+        lines.append(#"{"timestamp":"2027-01-15T08:00:00.100Z","ordinal":4,"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1","root_turn_id":"turn-1","completed_at":1800000000,"error":{"message":"private-canary","codex_error_info":"other"}}}"#)
+        let failed = try snapshot()
+        XCTAssertEqual(failed.aggregateStatus, .failed)
+        XCTAssertNil(failed.sessions.first?.completedAt)
+        XCTAssertFalse(try String(contentsOf: output, encoding: .utf8).contains("private-canary"))
+
+        let approval = CodexHookEventState(
+            sessionId: "root", status: .needsInput, detail: "Hook approval", workspacePath: "/tmp/demo",
+            transcriptPath: nil, updatedAt: now.addingTimeInterval(0.5), turnId: "turn-2"
+        )
+        try encoder.encode(approval).write(to: hookFile)
+        runner.codexRuntimeStatus = { _ in ["root": .waitingOnApproval] }
+        XCTAssertEqual(try snapshot().aggregateStatus, .needsInput, "An older failure cannot mask a new prompt")
+        runner.codexRuntimeStatus = { _ in [:] }
+        lines.append(#"{"timestamp":"2027-01-15T08:00:00.600Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-2"}}"#)
+        lines.append(#"{"timestamp":"2027-01-15T08:00:00.700Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"turn-2","item":{"type":"AgentMessage","id":"call_card","delivery":"async","questions":[{"title":"private-question-canary"},{"title":"Second question"}]}}}"#)
+        lines.append(#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"call_card","output":"{\"accepted\":true}"}}"#)
+        let laterWork = CodexHookEventState(sessionId: "root", status: .working, detail: "Codex is working",
+            workspacePath: "/tmp/demo", transcriptPath: nil, updatedAt: now.addingTimeInterval(0.8), turnId: "turn-2")
+        try encoder.encode(laterWork).write(to: hookFile)
+        XCTAssertEqual(try snapshot().aggregateStatus, .needsInput)
+        XCTAssertFalse(try String(contentsOf: output, encoding: .utf8).contains("private-question-canary"))
+        func appendReply(_ index: Int) throws {
+            let replies = [["questionItemId": "[\"request_user_input_async\",\"call_card\",\(index)]", "answer": "private-answer-canary"]]
+            let reply = "<send_user_message_question_reply>\(String(decoding: try JSONSerialization.data(withJSONObject: replies), as: UTF8.self))</send_user_message_question_reply>"
+            let item: [String: Any] = ["type": "UserMessage", "content": [["type": "text", "text": reply]]]
+            let payload: [String: Any] = ["type": "item_completed", "turn_id": "turn-2", "item": item]
+            lines.append(String(decoding: try JSONSerialization.data(withJSONObject: ["type": "event_msg", "payload": payload]), as: UTF8.self))
+        }
+        try appendReply(0)
+        XCTAssertEqual(try snapshot().aggregateStatus, .needsInput, "A partial response leaves the other question pending")
+        try appendReply(1)
+        XCTAssertEqual(try snapshot().aggregateStatus, .working)
+        XCTAssertFalse(try String(contentsOf: output, encoding: .utf8).contains("private-answer-canary"))
+        try encoder.encode(stop).write(to: hookFile)
+
+        lines.append(#"{"timestamp":"2027-01-15T08:00:01.250Z","type":"event_msg","payload":{"type":"turn_started","turn_id":"turn-2"}}"#)
+        XCTAssertEqual(try snapshot().aggregateStatus, .working)
+        lines.append(#"{"type":"event_msg","payload":{"type":"turn_aborted","turn_id":"turn-2","completed_at":1800000002,"reason":"interrupted"}}"#)
+        let interrupted = try snapshot()
+        XCTAssertEqual(interrupted.aggregateStatus, .idle)
+        XCTAssertNil(interrupted.sessions.first?.completedAt)
+
+        lines.append(#"{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-3","completed_at":1800000003}}"#)
+        let completed = try snapshot()
+        XCTAssertEqual(completed.aggregateStatus, .idle)
+        XCTAssertEqual(completed.sessions.first?.completedAt, now.addingTimeInterval(3))
+        XCTAssertEqual(completed.sessions.first?.usesCompletionMarker, true)
+    }
+
     func testRunOnceWritesSessionsFromSources() throws {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -235,4 +337,8 @@ private struct StubSource: SessionSource {
 }
 private struct AllAliveLiveness: LivenessFilter {
     func aliveSessions(from sessions: [RawSession]) -> [RawSession] { sessions }
+}
+private struct UnavailableSource: SessionSource {
+    var providerName: String { "Test provider" }
+    func currentSessions() throws -> [RawSession] { throw CocoaError(.fileReadNoPermission) }
 }

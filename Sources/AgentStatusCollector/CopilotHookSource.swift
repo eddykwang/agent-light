@@ -2,6 +2,7 @@ import AgentTrafficLightsCore
 import Foundation
 
 public struct CopilotHookSource: SessionSource {
+    public var providerName: String { "Copilot CLI" }
     private let eventsRoot: String
     private let now: () -> Date
     private let terminalRetention: TimeInterval
@@ -14,6 +15,7 @@ public struct CopilotHookSource: SessionSource {
         pruneAfter: TimeInterval = 60 * 60 * 24
     ) {
         self.eventsRoot = eventsRoot
+            ?? ProcessInfo.processInfo.environment["AGENT_LIGHT_COPILOT_HOOKS_DIR"]
             ?? "\(FileManager.default.homeDirectoryForCurrentUser.path)/.agent-traffic-lights/copilot-hooks"
         self.now = now
         self.terminalRetention = terminalRetention
@@ -22,10 +24,12 @@ public struct CopilotHookSource: SessionSource {
 
     public func currentSessions() throws -> [RawSession] {
         let fileManager = FileManager.default
-        guard let files = try? fileManager.contentsOfDirectory(atPath: eventsRoot) else { return [] }
+        let files = try missingDirectoryIsEmpty { try fileManager.contentsOfDirectory(atPath: eventsRoot) }
 
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let legacy = JSONDecoder()
+        legacy.dateDecodingStrategy = .iso8601
         let currentTime = now()
 
         return files
@@ -33,7 +37,8 @@ public struct CopilotHookSource: SessionSource {
             .compactMap { file in
                 let fileURL = URL(fileURLWithPath: eventsRoot).appendingPathComponent(file)
                 guard let data = try? Data(contentsOf: fileURL),
-                      let state = try? decoder.decode(CopilotHookEventState.self, from: data),
+                      let state = (try? decoder.decode(CopilotHookEventState.self, from: data))
+                        ?? (try? legacy.decode(CopilotHookEventState.self, from: data)),
                       !state.sessionId.isEmpty,
                       !state.workspacePath.isEmpty else {
                     return nil
@@ -46,6 +51,10 @@ public struct CopilotHookSource: SessionSource {
                     return nil
                 }
 
+                let confirmedStop = state.pendingStopAt.flatMap {
+                    currentTime.timeIntervalSince($0) >= CopilotHookEventMapper.stopConfirmationDelay ? $0 : nil
+                }
+                let waitingForStop = state.pendingStopAt != nil && confirmedStop == nil
                 return RawSession(
                     id: "copilot-cli:\(state.sessionId)",
                     provider: "copilot-cli",
@@ -53,11 +62,11 @@ public struct CopilotHookSource: SessionSource {
                     workspacePath: state.workspacePath,
                     threadURL: nil,
                     fileURL: fileURL,
-                    status: state.status,
-                    detail: state.detail,
+                    status: waitingForStop ? .working : state.status,
+                    detail: waitingForStop ? "Confirming Copilot CLI turn completion" : state.detail,
                     updatedAt: state.updatedAt,
                     isEventSignal: true,
-                    completedAt: state.completedAt
+                    completedAt: confirmedStop ?? state.completedAt
                 )
             }
     }

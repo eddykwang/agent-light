@@ -20,7 +20,9 @@ public enum AgentStatus: String, Codable, CaseIterable, Equatable {
 
     public var aggregateRank: Int {
         switch self {
-        case .failed, .needsInput:
+        case .failed:
+            return 5
+        case .needsInput:
             return 4
         case .working:
             return 3

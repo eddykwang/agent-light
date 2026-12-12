@@ -74,6 +74,9 @@ Mini Signal mirrors agent activity on an RP2040-Zero's onboard RGB LED over USB-
 Flash a compatible board once with the [bundled firmware](Resources/MiniSignal/mini-signal.uf2).
 Then open **Settings → Mini Signal** to adjust brightness, focus on a project,
 schedule night mode, test the LED, or install future firmware updates.
+
+[Watch the 15-second demo](https://pineapplebyte.com/en/apps/agent-light/#mini-signal) · [Build your own](hardware/mini-signal/) · [中文制作指南](hardware/mini-signal/README.zh-CN.md)
+
 See the [firmware build and hardware acceptance guide](docs/mini-signal.md) for UF2 flashing, manual colors, and App testing.
 
 ## Privacy
@@ -100,4 +103,6 @@ request guidance.
 
 ## License
 
-[MIT](LICENSE)
+Agent Light and Mini Signal firmware are licensed under [MIT](LICENSE).
+The six printable Mini Signal STL designs are separately licensed under
+[CC BY-NC 4.0](hardware/mini-signal/3d-print/LICENSE.md). Commercial use of the designs requires separate permission.

@@ -13,7 +13,7 @@ Mini Signal mirrors Agent Light on a single USB-powered LED. Green means working
 
 ## Preview before printing
 
-**[Rotate the assembled light](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-3d)** · [Explore all six parts](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [Watch the 15-second demo](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal)
+**[Rotate the assembled light](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-3d)** · [Explore all six parts](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [Watch the 12-second demo](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal)
 
 Select a render to open the interactive viewer on Pineapple Byte. Choose a part and drag to rotate it. The renders show a 5 mm mount and simulated light.
 
@@ -29,6 +29,11 @@ Select a render to open the interactive viewer on Pineapple Byte. Choose a part 
 ## 1. Check the board
 
 Use a headerless RP2040-Zero with USB-C and a **WS2812-compatible RGB LED on GPIO16 in GRB order**. The reference board is a hiBCTR RP2040-Zero. Check your board revision against the [parts list](BOM.md). Similar names do not guarantee identical wiring, LED order or fit.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/photos/board.jpg" width="480" alt="RP2040-Zero with the green LED on and the USB-C cable connected"><br>
+  <sub>Look for the RGB LED between the two buttons. You can test it before printing the case.</sub>
+</p>
 
 ## 2. Load the firmware
 
@@ -46,5 +51,10 @@ For future compatible updates, use **Update Mini Signal** in Settings. You can a
 [Download the v6.7 print kit (ZIP)](https://pineapplebyte.com/downloads/mini-signal-print-kit-v6.7.zip) · [Individual STL files](3d-print/)
 
 Print the front, back and diffuser. For a display mount, choose **one** of the three sizes. These are prototype mounts. Check the fit without the board and remove the mount before closing a laptop. Follow the [assembly guide](assembly.md) for measurements and trimming.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/photos/assembly.jpg" width="480" alt="RP2040-Zero seated in the printed back cover, with the front cover and diffuser beside it"><br>
+  <sub>Unplug the board and align the USB-C port with the opening. Fit the diffuser over the LED before closing the case.</sub>
+</p>
 
 The app, firmware and printable parts have independent version numbers. The six STL designs are © 2026 Eddy Wang, licensed under [CC BY-NC 4.0](3d-print/LICENSE.md). The app and firmware remain [MIT licensed](https://github.com/eddykwang/agent-light/blob/master/LICENSE).

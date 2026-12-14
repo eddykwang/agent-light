@@ -1,6 +1,6 @@
 # Mini Signal
 
-[整机 360° 预览](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-3d) · [逐件预览打印文件](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [15 秒实拍](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal) · [首次刷机、材料清单和外壳打印指南](../hardware/mini-signal/README.zh-CN.md)
+[整机 360° 预览](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-3d) · [逐件预览打印文件](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [12 秒实拍](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal) · [首次刷机、材料清单和外壳打印指南](../hardware/mini-signal/README.zh-CN.md)
 
 Mini Signal 用 USB‑C 数据线连接 Mac，只驱动 RP2040‑Zero 板载的一颗可编程 RGB LED。Agent Light 菜单栏、桌面灯和 Mini Signal 共用 `StatusStore.aggregateStatus`。失败亮红、需要操作亮黄、运行中亮绿，空闲和未知熄灭。多个会话同时存在时，优先级仍由 App 的汇总状态决定。
 

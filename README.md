@@ -33,7 +33,7 @@ The light turns **green** while an agent works, **yellow** when it needs you, an
 <p align="center">
   <strong><a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d">Rotate Mini Signal in 360°</a></strong> &nbsp;·&nbsp;
   <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d">Preview all six parts</a> &nbsp;·&nbsp;
-  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal">Watch the 15-second demo</a><br>
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal">Watch the 12-second demo</a><br>
   <sub>3D renders with simulated lighting and the 5 mm mount. The video shows the real device.</sub>
 </p>
 
@@ -53,6 +53,12 @@ The enclosure and display mount are optional. [Explore the DIY kit on Pineapple 
 | **[Firmware v0.3.2 · UF2](https://raw.githubusercontent.com/eddykwang/agent-light/v0.2.0/Resources/MiniSignal/mini-signal.uf2)** | For the onboard RGB LED on GPIO16 in GRB order. [Firmware source](firmware/mini-signal/) | [MIT](LICENSE) |
 
 **[Build your own Mini Signal](hardware/mini-signal/)** · [中文制作指南](hardware/mini-signal/README.zh-CN.md) · [Parts list](hardware/mini-signal/BOM.md) · [Assembly](hardware/mini-signal/assembly.md)
+
+<p align="center">
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-build"><img src="hardware/mini-signal/photos/board.jpg" alt="RP2040-Zero powered over USB-C with its onboard LED glowing green" width="47%"></a>
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-build"><img src="hardware/mini-signal/photos/assembly.jpg" alt="Board seated in the back cover with the printed front cover and diffuser alongside" width="47%"></a><br>
+  <sub>From the workbench · The same onboard LED lights the bare board and the assembled Mini Signal.</sub>
+</p>
 
 Check your board revision before flashing. Once connected, use **Settings → Mini Signal** to test the LED, adjust brightness, focus on a project, schedule night mode and install firmware updates.
 See the [firmware guide](docs/mini-signal.md) for builds, manual color tests and troubleshooting.

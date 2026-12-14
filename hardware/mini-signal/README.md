@@ -4,6 +4,17 @@
 
 Mini Signal mirrors Agent Light on a single USB-powered LED. Green means working, yellow means someone needs your input, and red means an error. You can try it on the bare board before printing anything.
 
+## 3D renders
+
+The v6.7 print kit is shown with the 5 mm mount and simulated green light. Select any image to view it at full size.
+
+[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp" width="48%" alt="Diffuser and curved hood">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp)
+[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp" width="48%" alt="Back and underside of the mount">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp)
+
+[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp" width="98%" alt="From left to right, the mount, back, diffuser and front">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp)
+
+*From left to right, the mount, back, diffuser and front.*
+
 ## 1. Check the board
 
 Use a headerless RP2040-Zero with USB-C and a **WS2812-compatible RGB LED on GPIO16 in GRB order**. The reference board is a hiBCTR RP2040-Zero. Check your board revision against the [parts list](BOM.md). Similar names do not guarantee identical wiring, LED order or fit.

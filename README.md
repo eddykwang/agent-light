@@ -75,6 +75,12 @@ Flash a compatible board once with the [bundled firmware](Resources/MiniSignal/m
 Then open **Settings → Mini Signal** to adjust brightness, focus on a project,
 schedule night mode, test the LED, or install future firmware updates.
 
+[<img src="hardware/mini-signal/renders/front.webp" width="25%" alt="Mini Signal front with simulated green light">](hardware/mini-signal/renders/front.webp)
+[<img src="hardware/mini-signal/renders/rear.webp" width="25%" alt="Rear and underside of the display mount">](hardware/mini-signal/renders/rear.webp)
+[<img src="hardware/mini-signal/renders/parts.webp" width="44%" alt="Mount, back, diffuser and front">](hardware/mini-signal/renders/parts.webp)
+
+*3D renders of the v6.7 print kit with the 5 mm mount and simulated lighting. Select any image for a closer look.*
+
 [Watch the 15-second demo](https://pineapplebyte.com/en/apps/agent-light/#mini-signal) · [Build your own](hardware/mini-signal/) · [中文制作指南](hardware/mini-signal/README.zh-CN.md)
 
 See the [firmware build and hardware acceptance guide](docs/mini-signal.md) for UF2 flashing, manual colors, and App testing.

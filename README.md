@@ -1,34 +1,67 @@
-# Agent Light
+<p align="center">
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#agent-demo"><img src="Resources/AppIcon.png" alt="Try Agent Light on Pineapple Byte" width="78"></a>
+</p>
+
+<h1 align="center">Agent Light</h1>
 
 <p align="center">
-  <img src="Resources/AppIcon.png" alt="Agent Light" width="80" height="80">
+  <strong>See when your coding agents need you, without switching windows.</strong><br>
+  Free and <a href="LICENSE">open source under MIT</a> · Apple silicon · macOS 14+
 </p>
 
 <p align="center">
-  <a href="https://github.com/eddykwang/agent-light/releases/latest">
-    <img src="https://img.shields.io/github/v/release/eddykwang/agent-light?display_name=tag" alt="Latest release">
-  </a>
+  <a href="https://github.com/eddykwang/agent-light/releases/latest"><strong>Download for Mac</strong></a> &nbsp;·&nbsp;
+  <a href="#install">Homebrew</a> &nbsp;·&nbsp;
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#agent-demo">Try the web demo</a> &nbsp;·&nbsp;
+  <a href="#free-diy-downloads">Free DIY downloads</a>
 </p>
 
-**Traffic lights for your coding agents, right in the macOS menu bar.**
+Agent Light tracks local **Codex**, **Claude Code**, and **GitHub Copilot CLI** sessions.
+Check the menu bar, keep a floating light above your windows, or put a little USB light on your monitor.
 
-Keep an eye on local Codex, Claude Code, and GitHub Copilot CLI sessions. See
-when work is running, needs your input, finishes, or fails without switching
-between terminals.
+## Mini Signal
+
+One USB-C data cable powers Mini Signal and carries the status from your Mac.
+The light turns **green** while an agent works, **yellow** when it needs you, and **red** on failure.
 
 <p align="center">
-  <img src="docs/assets/agent-light-demo.gif" alt="Agent Light tracking local coding-agent sessions" width="720">
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d"><img src="hardware/mini-signal/renders/front.webp" alt="Rotate Mini Signal on Pineapple Byte" width="25%"></a>
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=mount-5#mini-signal-3d"><img src="hardware/mini-signal/renders/rear.webp" alt="Inspect the 5 mm display mount in 3D" width="25%"></a>
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d"><img src="hardware/mini-signal/renders/parts.webp" alt="Preview the printable parts in 3D, starting with the front cover" width="44%"></a>
 </p>
 
-- One status panel for multiple agent sessions and projects.
-- Optional notifications when agents need attention or finish a turn.
-- A floating Desktop Light you can drag, resize, and keep above your windows.
-- An optional [Mini Signal](#mini-signal) USB light for your desk.
-- Horizontal or vertical lights, with launch-at-login support.
+<p align="center">
+  <strong><a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d">Rotate Mini Signal in 360°</a></strong> &nbsp;·&nbsp;
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d">Preview all six parts</a> &nbsp;·&nbsp;
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal">Watch the 15-second demo</a><br>
+  <sub>3D renders with simulated lighting and the 5 mm mount. The video shows the real device.</sub>
+</p>
+
+### Free DIY downloads
+
+Try the onboard LED on a compatible **RP2040-Zero** before printing anything.
+The enclosure and display mount are optional. [Explore the DIY kit on Pineapple Byte](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-diy).
+
+<p align="center">
+  <a href="https://pineapplebyte.com/downloads/mini-signal-print-kit-v6.7.zip"><img src="docs/assets/mini-signal-print-kit.svg" alt="Download print kit v6.7 (ZIP with six STL files)" width="248"></a>
+  <a href="https://raw.githubusercontent.com/eddykwang/agent-light/v0.2.0/Resources/MiniSignal/mini-signal.uf2"><img src="docs/assets/mini-signal-firmware.svg" alt="Download firmware v0.3.2 (UF2 for RP2040-Zero)" width="248"></a>
+</p>
+
+| Download | What you get | License |
+| --- | --- | --- |
+| **[Print kit v6.7 · ZIP](https://pineapplebyte.com/downloads/mini-signal-print-kit-v6.7.zip)** | Front, back, diffuser and 4, 5, 6 mm mounts. [Browse individual STLs](hardware/mini-signal/3d-print/) | [CC BY-NC 4.0](hardware/mini-signal/3d-print/LICENSE.md) |
+| **[Firmware v0.3.2 · UF2](https://raw.githubusercontent.com/eddykwang/agent-light/v0.2.0/Resources/MiniSignal/mini-signal.uf2)** | For the onboard RGB LED on GPIO16 in GRB order. [Firmware source](firmware/mini-signal/) | [MIT](LICENSE) |
+
+**[Build your own Mini Signal](hardware/mini-signal/)** · [中文制作指南](hardware/mini-signal/README.zh-CN.md) · [Parts list](hardware/mini-signal/BOM.md) · [Assembly](hardware/mini-signal/assembly.md)
+
+Check your board revision before flashing. Once connected, use **Settings → Mini Signal** to test the LED, adjust brightness, focus on a project, schedule night mode and install firmware updates.
+See the [firmware guide](docs/mini-signal.md) for builds, manual color tests and troubleshooting.
 
 ## Install
 
-Requires **macOS 14 or later on Apple Silicon**.
+[![Latest release](https://img.shields.io/github/v/release/eddykwang/agent-light?display_name=tag)](https://github.com/eddykwang/agent-light/releases/latest)
+
+Requires **macOS 14 or later on Apple silicon**.
 
 ```bash
 brew tap eddykwang/tap
@@ -39,7 +72,7 @@ Or download the latest ZIP from [Releases](https://github.com/eddykwang/agent-li
 and move `Agent Light.app` to `/Applications`. Current release builds are
 Developer ID signed and notarized by Apple.
 
-To update an existing Homebrew installation:
+**Update with Homebrew**
 
 ```bash
 brew update
@@ -48,42 +81,32 @@ brew upgrade --cask agent-light
 
 ## Use
 
-Open Agent Light and click its menu bar icon to see your sessions. Use
-**Settings → Agents** to configure integrations:
+Click the menu bar light to see individual sessions and projects. Drag or resize
+the Desktop Light, choose a horizontal or vertical layout, and turn on notifications
+for input requests and completed turns. You can also launch Agent Light at login.
+
+<p align="center">
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#agent-demo"><img src="docs/assets/agent-light-demo.gif" alt="Agent Light tracking local coding-agent sessions" width="640"></a>
+</p>
+
+Configure integrations in **Settings → Agents**.
 
 | Agent | Setup | Guide |
 | --- | --- | --- |
-| Codex | Automatic detection; optional lifecycle hooks | [Codex](docs/codex-support.md) |
-| Claude Code | Automatic detection; optional hooks for more precise status | [Claude Code](docs/claude-code-support.md) |
+| Codex | Automatic detection with optional lifecycle hooks | [Codex](docs/codex-support.md) |
+| Claude Code | Automatic detection with optional hooks for more precise status | [Claude Code](docs/claude-code-support.md) |
 | GitHub Copilot CLI | Install hooks, then start a new CLI session | [Copilot CLI](docs/copilot-cli-support.md) |
 
 **Green** means working, **yellow** means input is needed, and **red** means a
-failure. Lights dim when agents are idle; gray means the status is unknown.
+failure. Lights dim when agents are idle. Gray means the status is unknown.
 
 Codex hooks need a supported runtime (use 0.169 or later) and manual trust in
 Codex. Codex yellow requires a recorded question card or live App Server
-confirmation; Claude approval prompts require hooks.
+confirmation. Claude approval prompts require hooks.
 Copilot support covers the local CLI.
 
 See the [usage guide](docs/usage.md) for Desktop Light, notifications, custom
 configuration directories, and troubleshooting.
-
-## Mini Signal
-
-Mini Signal mirrors agent activity on an RP2040-Zero's onboard RGB LED over USB-C.
-Flash a compatible board once with the [bundled firmware](Resources/MiniSignal/mini-signal.uf2).
-Then open **Settings → Mini Signal** to adjust brightness, focus on a project,
-schedule night mode, test the LED, or install future firmware updates.
-
-[<img src="hardware/mini-signal/renders/front.webp" width="25%" alt="Mini Signal front with simulated green light">](hardware/mini-signal/renders/front.webp)
-[<img src="hardware/mini-signal/renders/rear.webp" width="25%" alt="Rear and underside of the display mount">](hardware/mini-signal/renders/rear.webp)
-[<img src="hardware/mini-signal/renders/parts.webp" width="44%" alt="Mount, back, diffuser and front">](hardware/mini-signal/renders/parts.webp)
-
-*3D renders of the v6.7 print kit with the 5 mm mount and simulated lighting. Select any image for a closer look.*
-
-[Watch the 15-second demo](https://pineapplebyte.com/en/apps/agent-light/#mini-signal) · [Build your own](hardware/mini-signal/) · [中文制作指南](hardware/mini-signal/README.zh-CN.md)
-
-See the [firmware build and hardware acceptance guide](docs/mini-signal.md) for UF2 flashing, manual colors, and App testing.
 
 ## Privacy
 
@@ -96,8 +119,7 @@ Update checks contact GitHub for release information.
 ## Contributing
 
 Bug reports and feature requests go in [Issues](https://github.com/eddykwang/agent-light/issues).
-For development, use Swift 5.10 or later and Xcode Command Line Tools. From a
-local checkout:
+For development, use Swift 5.10 or later and Xcode Command Line Tools. Run these commands from a local checkout.
 
 ```bash
 ./script/build_and_run.sh run

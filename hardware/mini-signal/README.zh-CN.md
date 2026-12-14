@@ -4,16 +4,27 @@
 
 一根 USB-C 数据线就能供电、同步 Agent Light 的状态。绿灯表示工作中，黄灯表示需要你操作，红灯表示出错。可以先用裸板试灯，再决定是否打印外壳。
 
-## 3D 渲染图
+## 免费下载
 
-图中使用 v6.7 打印件和 5 mm 挂架，绿光为模拟效果。点击图片查看原图。
+| 文件 | 用途 | 许可 |
+| --- | --- | --- |
+| **[打印包 v6.7 · ZIP](https://pineapplebyte.com/downloads/mini-signal-print-kit-v6.7.zip)** | 前后盖、灯罩和三款屏幕挂架，共 6 个 STL | [CC BY-NC 4.0](3d-print/LICENSE.md) |
+| **[固件 v0.3.2 · UF2](https://raw.githubusercontent.com/eddykwang/agent-light/v0.2.0/Resources/MiniSignal/mini-signal.uf2)** | RP2040-Zero · GPIO16 · GRB | [MIT](https://github.com/eddykwang/agent-light/blob/master/LICENSE) |
 
-[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp" width="48%" alt="灯罩与弧形遮光檐">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp)
-[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp" width="48%" alt="背面与挂架底部">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp)
+## 打印前先看 3D 模型
 
-[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp" width="98%" alt="从左至右为挂架、后盖、灯罩和前盖">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp)
+**[360° 旋转整机](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-3d)** · [逐件查看 6 个 STL](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [15 秒实拍](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal)
 
-*从左至右为挂架、后盖、灯罩和前盖*
+点击下图进入 Pineapple Byte 官网，切换零件并拖动查看各个角度。图中为 5 mm 挂架和模拟灯光。
+
+<p align="center">
+  <a href="https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d"><img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp" alt="查看整机" width="48%"></a>
+  <a href="https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=mount-5#mini-signal-3d"><img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp" alt="查看 5 mm 挂架" width="48%"></a>
+</p>
+
+<a href="https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d"><img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp" alt="从左至右为挂架、后盖、灯罩和前盖" width="100%"></a>
+
+[前盖](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [后盖](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=back#mini-signal-3d) · [灯罩](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=diffuser#mini-signal-3d) · [4 mm 挂架](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=mount-4#mini-signal-3d) · [5 mm 挂架](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=mount-5#mini-signal-3d) · [6 mm 挂架](https://pineapplebyte.com/zh/apps/agent-light/?utm_source=github&utm_medium=readme&part=mount-6#mini-signal-3d)
 
 ## 1. 核对板子
 

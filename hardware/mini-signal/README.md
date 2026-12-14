@@ -4,16 +4,27 @@
 
 Mini Signal mirrors Agent Light on a single USB-powered LED. Green means working, yellow means someone needs your input, and red means an error. You can try it on the bare board before printing anything.
 
-## 3D renders
+## Free downloads
 
-The v6.7 print kit is shown with the 5 mm mount and simulated green light. Select any image to view it at full size.
+| File | Contents | License |
+| --- | --- | --- |
+| **[Print kit v6.7 · ZIP](https://pineapplebyte.com/downloads/mini-signal-print-kit-v6.7.zip)** | Six STLs for the enclosure, diffuser and three mount sizes | [CC BY-NC 4.0](3d-print/LICENSE.md) |
+| **[Firmware v0.3.2 · UF2](https://raw.githubusercontent.com/eddykwang/agent-light/v0.2.0/Resources/MiniSignal/mini-signal.uf2)** | RP2040-Zero · GPIO16 · GRB | [MIT](https://github.com/eddykwang/agent-light/blob/master/LICENSE) |
 
-[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp" width="48%" alt="Diffuser and curved hood">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp)
-[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp" width="48%" alt="Back and underside of the mount">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp)
+## Preview before printing
 
-[<img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp" width="98%" alt="From left to right, the mount, back, diffuser and front">](https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp)
+**[Rotate the assembled light](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-3d)** · [Explore all six parts](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [Watch the 15-second demo](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal)
 
-*From left to right, the mount, back, diffuser and front.*
+Select a render to open the interactive viewer on Pineapple Byte. Choose a part and drag to rotate it. The renders show a 5 mm mount and simulated light.
+
+<p align="center">
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d"><img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/front.webp" alt="Open the assembled model" width="48%"></a>
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=mount-5#mini-signal-3d"><img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/rear.webp" alt="Inspect the 5 mm mount" width="48%"></a>
+</p>
+
+<a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d"><img src="https://raw.githubusercontent.com/eddykwang/agent-light/master/hardware/mini-signal/renders/parts.webp" alt="Mount, back, diffuser and front from left to right" width="100%"></a>
+
+[Front](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=front#mini-signal-3d) · [Back](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=back#mini-signal-3d) · [Diffuser](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=diffuser#mini-signal-3d) · [4 mm mount](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=mount-4#mini-signal-3d) · [5 mm mount](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=mount-5#mini-signal-3d) · [6 mm mount](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme&part=mount-6#mini-signal-3d)
 
 ## 1. Check the board
 

@@ -25,22 +25,15 @@ One USB-C data cable powers Mini Signal and carries the status from your Mac.
 The light turns **green** while an agent works, **yellow** when it needs you, and **red** on failure.
 
 <p align="center">
-  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d"><img src="hardware/mini-signal/renders/front.webp" alt="Rotate Mini Signal on Pineapple Byte" width="25%"></a>
-  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=mount-5#mini-signal-3d"><img src="hardware/mini-signal/renders/rear.webp" alt="Inspect the 5 mm display mount in 3D" width="25%"></a>
-  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d"><img src="hardware/mini-signal/renders/parts.webp" alt="Preview the printable parts in 3D, starting with the front cover" width="44%"></a>
-</p>
-
-<p align="center">
-  <strong><a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal-3d">Rotate Mini Signal in 360°</a></strong> &nbsp;·&nbsp;
-  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme&amp;part=front#mini-signal-3d">Preview all six parts</a> &nbsp;·&nbsp;
-  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal">Watch the 12-second demo</a><br>
-  <sub>3D renders with simulated lighting and the 5 mm mount. The video shows the real device.</sub>
+  <a href="https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&amp;utm_medium=readme#mini-signal" title="Explore Mini Signal on Pineapple Byte">
+    <img src="docs/assets/mini-signal-preview.webp" width="100%" alt="Explore Mini Signal on Pineapple Byte — 3D render of the front, back and printable parts">
+  </a>
 </p>
 
 ### Free DIY downloads
 
 Try the onboard LED on a compatible **RP2040-Zero** before printing anything.
-The enclosure and display mount are optional. [Explore the DIY kit on Pineapple Byte](https://pineapplebyte.com/en/apps/agent-light/?utm_source=github&utm_medium=readme#mini-signal-diy).
+The enclosure and display mount are optional.
 
 <p align="center">
   <a href="https://pineapplebyte.com/downloads/mini-signal-print-kit-v6.7.zip"><img src="docs/assets/mini-signal-print-kit.svg" alt="Download print kit v6.7 (ZIP with six STL files)" width="248"></a>
